@@ -19,6 +19,13 @@
 		100000000000000000000010 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* OnboardingView.swift */; };
 		100000000000000000000011 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* TodayView.swift */; };
 		100000000000000000000012 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* Components.swift */; };
+		100000000000000000000013 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* AppConfig.swift */; };
+		100000000000000000000014 /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016 /* SupabaseService.swift */; };
+		100000000000000000000015 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 400000000000000000000001 /* Supabase */; };
+		100000000000000000000016 /* AuthenticatedUser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017 /* AuthenticatedUser.swift */; };
+		100000000000000000000017 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* AuthService.swift */; };
+		100000000000000000000018 /* ProfileSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* ProfileSyncService.swift */; };
+		100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* ImportantNotesSyncService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +41,14 @@
 		200000000000000000000010 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		200000000000000000000011 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		200000000000000000000012 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		200000000000000000000013 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		200000000000000000000014 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.xcconfig; sourceTree = SOURCE_ROOT; };
+		200000000000000000000015 /* Local.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.example.xcconfig; sourceTree = SOURCE_ROOT; };
+		200000000000000000000016 /* SupabaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseService.swift; sourceTree = "<group>"; };
+		200000000000000000000017 /* AuthenticatedUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedUser.swift; sourceTree = "<group>"; };
+		200000000000000000000018 /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
+		200000000000000000000019 /* ProfileSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSyncService.swift; sourceTree = "<group>"; };
+		200000000000000000000020 /* ImportantNotesSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportantNotesSyncService.swift; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -42,6 +57,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				100000000000000000000015 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -57,6 +73,7 @@
 				300000000000000000000002 /* Services */,
 				300000000000000000000003 /* ViewModels */,
 				300000000000000000000004 /* Views */,
+				300000000000000000000005 /* Config */,
 				CAD9D63E3EC942DB8C428C4 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +81,7 @@
 		300000000000000000000001 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				200000000000000000000017 /* AuthenticatedUser.swift */,
 				200000000000000000000008 /* AIContextState.swift */,
 				200000000000000000000006 /* CoachCard.swift */,
 				200000000000000000000005 /* HealthSnapshot.swift */,
@@ -76,7 +94,12 @@
 		300000000000000000000002 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				200000000000000000000013 /* AppConfig.swift */,
+				200000000000000000000018 /* AuthService.swift */,
+				200000000000000000000020 /* ImportantNotesSyncService.swift */,
+				200000000000000000000019 /* ProfileSyncService.swift */,
 				200000000000000000000009 /* ServiceProtocols.swift */,
+				200000000000000000000016 /* SupabaseService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -97,6 +120,15 @@
 				200000000000000000000011 /* TodayView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		300000000000000000000005 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000015 /* Local.example.xcconfig */,
+				200000000000000000000014 /* Local.xcconfig */,
+			);
+			name = Config;
 			sourceTree = "<group>";
 		};
 		CAD9D63E3EC942DB8C428C4 /* Products */ = {
@@ -123,6 +155,9 @@
 			dependencies = (
 			);
 			name = Velora;
+			packageProductDependencies = (
+				400000000000000000000001 /* Supabase */,
+			);
 			productName = Velora;
 			productReference = 4F4D6E4EB4AB42F188425DC1 /* Velora.app */;
 			productType = "com.apple.product-type.application";
@@ -151,6 +186,9 @@
 				Base,
 			);
 			mainGroup = 16A717A51DB74DDCAD623F6 /* Velora */;
+			packageReferences = (
+				500000000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			productRefGroup = CAD9D63E3EC942DB8C428C4 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -187,6 +225,12 @@
 				100000000000000000000010 /* OnboardingView.swift in Sources */,
 				100000000000000000000011 /* TodayView.swift in Sources */,
 				100000000000000000000012 /* Components.swift in Sources */,
+				100000000000000000000013 /* AppConfig.swift in Sources */,
+				100000000000000000000014 /* SupabaseService.swift in Sources */,
+				100000000000000000000016 /* AuthenticatedUser.swift in Sources */,
+				100000000000000000000017 /* AuthService.swift in Sources */,
+				100000000000000000000018 /* ProfileSyncService.swift in Sources */,
+				100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,6 +354,7 @@
 		};
 		A834C7118EA84D59A0AD6495 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -318,6 +363,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Velora;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY = "$(SUPABASE_PUBLISHABLE_KEY)";
+				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -337,6 +384,7 @@
 		};
 		42BCC20E0A34407B8A39A297 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -345,6 +393,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Velora;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY = "$(SUPABASE_PUBLISHABLE_KEY)";
+				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -384,7 +434,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		500000000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		400000000000000000000001 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 500000000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = E48033096F7C4422B6E7B2F /* Project object */;
 }
-

@@ -2,14 +2,18 @@ import SwiftUI
 
 struct OnboardingView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var authMode: AuthMode = .register
     @State private var displayName = ""
     @State private var email = ""
+    @State private var password = ""
     @State private var ageRange: AgeRange = .twentyFiveTo34
     @State private var sex: BiologicalSex = .preferNotToSay
     @State private var targetBodyDirection: TargetBodyDirection = .maintain
     @State private var activityLevel: ActivityLevel = .moderate
     @State private var coachingTone: CoachingTone = .calm
     @State private var importantNotes = ""
+    @State private var isAuthenticating = false
+    @State private var authMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +48,13 @@ struct OnboardingView: View {
 
     private var accountSection: some View {
         SectionPanel(title: "Account") {
+            Picker("Mode", selection: $authMode) {
+                ForEach(AuthMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+
             TextField("Name", text: $displayName)
                 .textContentType(.name)
                 .fieldStyle()
@@ -52,6 +63,15 @@ struct OnboardingView: View {
                 .textInputAutocapitalization(.never)
                 .keyboardType(.emailAddress)
                 .fieldStyle()
+            SecureField("Password", text: $password)
+                .textContentType(authMode == .register ? .newPassword : .password)
+                .fieldStyle()
+
+            if let authMessage {
+                Text(authMessage)
+                    .font(.footnote)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+            }
         }
     }
 
@@ -107,8 +127,52 @@ struct OnboardingView: View {
 
     private var continueButton: some View {
         Button {
+            Task {
+                await authenticateAndContinue()
+            }
+        } label: {
+            if isAuthenticating {
+                ProgressView()
+                    .tint(.white)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Text(authMode.buttonTitle)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .disabled(isAuthenticating || email.isEmpty || password.isEmpty)
+        .buttonStyle(PrimaryButtonStyle())
+    }
+
+    private func authenticateAndContinue() async {
+        isAuthenticating = true
+        authMessage = nil
+
+        defer {
+            isAuthenticating = false
+        }
+
+        do {
+            let supabaseService = try SupabaseService()
+            let authService = AuthService(supabaseService: supabaseService)
+            let profileSyncService = ProfileSyncService(supabaseService: supabaseService)
+            let importantNotesSyncService = ImportantNotesSyncService(supabaseService: supabaseService)
+            let user: AuthenticatedUser
+
+            switch authMode {
+            case .register:
+                user = try await authService.register(email: email, password: password)
+            case .signIn:
+                user = try await authService.signIn(email: email, password: password)
+            }
+
+            guard !user.requiresEmailConfirmation else {
+                authMessage = "Check your email to confirm your Velora account, then sign in."
+                return
+            }
+
             let profile = UserProfile(
-                id: UUID(),
+                id: user.id,
                 displayName: displayName.isEmpty ? "Friend" : displayName,
                 ageRange: ageRange,
                 sex: sex,
@@ -126,12 +190,38 @@ struct OnboardingView: View {
                     .filter { !$0.isEmpty },
                 updatedAt: .now
             )
-            appState.completeOnboarding(with: profile)
-        } label: {
-            Text("Continue")
-                .frame(maxWidth: .infinity)
+
+            try await profileSyncService.upsertProfile(profile)
+            try await importantNotesSyncService.replaceActiveNotes(profile.importantNotes, for: user.id)
+            appState.completeOnboarding(with: profile, user: user)
+        } catch {
+            authMessage = error.localizedDescription
         }
-        .buttonStyle(PrimaryButtonStyle())
+    }
+}
+
+private enum AuthMode: String, CaseIterable, Identifiable {
+    case register
+    case signIn
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .register:
+            "Register"
+        case .signIn:
+            "Sign In"
+        }
+    }
+
+    var buttonTitle: String {
+        switch self {
+        case .register:
+            "Create Account"
+        case .signIn:
+            "Sign In"
+        }
     }
 }
 
@@ -139,4 +229,3 @@ struct OnboardingView: View {
     OnboardingView()
         .environmentObject(AppState())
 }
-

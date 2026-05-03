@@ -23,4 +23,5 @@ fastlane/test_output/
 # Environment files
 .env
 .env.*
-
+Config/Local.xcconfig
+Config/Secrets.xcconfig
