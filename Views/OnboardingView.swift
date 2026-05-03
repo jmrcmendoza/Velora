@@ -157,6 +157,7 @@ struct OnboardingView: View {
             let authService = AuthService(supabaseService: supabaseService)
             let profileSyncService = ProfileSyncService(supabaseService: supabaseService)
             let importantNotesSyncService = ImportantNotesSyncService(supabaseService: supabaseService)
+            let aiContextSyncService = AIContextSyncService(supabaseService: supabaseService)
             let user: AuthenticatedUser
 
             switch authMode {
@@ -193,6 +194,7 @@ struct OnboardingView: View {
 
             try await profileSyncService.upsertProfile(profile)
             try await importantNotesSyncService.replaceActiveNotes(profile.importantNotes, for: user.id)
+            try await aiContextSyncService.upsertContext(for: profile)
             appState.completeOnboarding(with: profile, user: user)
         } catch {
             authMessage = error.localizedDescription

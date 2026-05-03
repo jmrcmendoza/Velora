@@ -26,6 +26,7 @@
 		100000000000000000000017 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* AuthService.swift */; };
 		100000000000000000000018 /* ProfileSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* ProfileSyncService.swift */; };
 		100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* ImportantNotesSyncService.swift */; };
+		100000000000000000000020 /* AIContextSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* AIContextSyncService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +50,7 @@
 		200000000000000000000018 /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
 		200000000000000000000019 /* ProfileSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000020 /* ImportantNotesSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportantNotesSyncService.swift; sourceTree = "<group>"; };
+		200000000000000000000021 /* AIContextSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIContextSyncService.swift; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -94,6 +96,7 @@
 		300000000000000000000002 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				200000000000000000000021 /* AIContextSyncService.swift */,
 				200000000000000000000013 /* AppConfig.swift */,
 				200000000000000000000018 /* AuthService.swift */,
 				200000000000000000000020 /* ImportantNotesSyncService.swift */,
@@ -231,6 +234,7 @@
 				100000000000000000000017 /* AuthService.swift in Sources */,
 				100000000000000000000018 /* ProfileSyncService.swift in Sources */,
 				100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */,
+				100000000000000000000020 /* AIContextSyncService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

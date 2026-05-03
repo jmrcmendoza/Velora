@@ -16,6 +16,10 @@ protocol ImportantNotesSyncing {
     func replaceActiveNotes(_ notes: [String], for userId: UUID) async throws
 }
 
+protocol AIContextSyncing {
+    func upsertContext(for profile: UserProfile) async throws
+}
+
 protocol HealthServicing {
     func requestAuthorization() async throws
     func fetchTodaySnapshot() async throws -> HealthSnapshot
