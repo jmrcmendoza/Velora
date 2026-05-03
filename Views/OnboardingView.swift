@@ -1,0 +1,142 @@
+import SwiftUI
+
+struct OnboardingView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var displayName = ""
+    @State private var email = ""
+    @State private var ageRange: AgeRange = .twentyFiveTo34
+    @State private var sex: BiologicalSex = .preferNotToSay
+    @State private var targetBodyDirection: TargetBodyDirection = .maintain
+    @State private var activityLevel: ActivityLevel = .moderate
+    @State private var coachingTone: CoachingTone = .calm
+    @State private var importantNotes = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+                    accountSection
+                    profileSection
+                    notesSection
+                    disclaimer
+                    continueButton
+                }
+                .padding(24)
+            }
+            .background(BrandColors.ivory.ignoresSafeArea())
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Velora")
+                .font(.system(size: 42, weight: .semibold, design: .rounded))
+                .foregroundStyle(BrandColors.evergreen)
+            Text("Personal wellness, guided intelligently.")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(BrandColors.charcoal)
+            Text("Set up your private profile so coaching can match your goals, routine, and preferences.")
+                .font(.body)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+        }
+    }
+
+    private var accountSection: some View {
+        SectionPanel(title: "Account") {
+            TextField("Name", text: $displayName)
+                .textContentType(.name)
+                .fieldStyle()
+            TextField("Email", text: $email)
+                .textContentType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.emailAddress)
+                .fieldStyle()
+        }
+    }
+
+    private var profileSection: some View {
+        SectionPanel(title: "Profile") {
+            Picker("Age", selection: $ageRange) {
+                ForEach(AgeRange.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            Picker("Sex", selection: $sex) {
+                ForEach(BiologicalSex.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            Picker("Goal", selection: $targetBodyDirection) {
+                ForEach(TargetBodyDirection.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            Picker("Activity", selection: $activityLevel) {
+                ForEach(ActivityLevel.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            Picker("Tone", selection: $coachingTone) {
+                ForEach(CoachingTone.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+        }
+    }
+
+    private var notesSection: some View {
+        SectionPanel(title: "Important Notes") {
+            TextEditor(text: $importantNotes)
+                .frame(minHeight: 96)
+                .padding(10)
+                .background(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
+                )
+        }
+    }
+
+    private var disclaimer: some View {
+        Text("Velora provides general wellness guidance. It does not diagnose, treat, or replace professional medical advice.")
+            .font(.footnote)
+            .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+    }
+
+    private var continueButton: some View {
+        Button {
+            let profile = UserProfile(
+                id: UUID(),
+                displayName: displayName.isEmpty ? "Friend" : displayName,
+                ageRange: ageRange,
+                sex: sex,
+                heightCm: nil,
+                currentWeightKg: nil,
+                targetBodyDirection: targetBodyDirection,
+                activityLevel: activityLevel,
+                dietaryPreferences: [],
+                dietaryRestrictions: [],
+                typicalMealSchedule: "",
+                coachingTone: coachingTone,
+                importantNotes: importantNotes
+                    .split(separator: "\n")
+                    .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty },
+                updatedAt: .now
+            )
+            appState.completeOnboarding(with: profile)
+        } label: {
+            Text("Continue")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PrimaryButtonStyle())
+    }
+}
+
+#Preview {
+    OnboardingView()
+        .environmentObject(AppState())
+}
+
