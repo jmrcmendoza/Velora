@@ -2,15 +2,21 @@ import SwiftUI
 
 struct OnboardingView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var currentStep: OnboardingStep = .account
     @State private var authMode: AuthMode = .register
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
     @State private var ageRange: AgeRange = .twentyFiveTo34
     @State private var sex: BiologicalSex = .preferNotToSay
+    @State private var heightCm = ""
+    @State private var currentWeightKg = ""
     @State private var targetBodyDirection: TargetBodyDirection = .maintain
     @State private var activityLevel: ActivityLevel = .moderate
     @State private var coachingTone: CoachingTone = .calm
+    @State private var dietaryPreferences = Set<DietaryPreference>()
+    @State private var dietaryRestrictions = Set<DietaryRestriction>()
+    @State private var typicalMealSchedule: MealSchedule = .balanced
     @State private var importantNotes = ""
     @State private var isAuthenticating = false
     @State private var authMessage: String?
@@ -20,11 +26,10 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     header
-                    accountSection
-                    profileSection
-                    notesSection
+                    progressHeader
+                    stepContent
                     disclaimer
-                    continueButton
+                    navigationControls
                 }
                 .padding(24)
             }
@@ -46,6 +51,40 @@ struct OnboardingView: View {
         }
     }
 
+    private var progressHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                ForEach(OnboardingStep.allCases) { step in
+                    Capsule()
+                        .fill(step.index <= currentStep.index ? BrandColors.evergreen : BrandColors.sage.opacity(0.45))
+                        .frame(height: 6)
+                }
+            }
+
+            Text("Step \(currentStep.index + 1) of \(OnboardingStep.allCases.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.evergreen)
+        }
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch currentStep {
+        case .account:
+            accountSection
+        case .goal:
+            goalSection
+        case .body:
+            bodySection
+        case .routine:
+            routineSection
+        case .notes:
+            notesSection
+        case .review:
+            reviewSection
+        }
+    }
+
     private var accountSection: some View {
         SectionPanel(title: "Account") {
             Picker("Mode", selection: $authMode) {
@@ -54,10 +93,16 @@ struct OnboardingView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: authMode) { _, newValue in
+                if newValue == .signIn {
+                    currentStep = .account
+                }
+            }
 
             TextField("Name", text: $displayName)
                 .textContentType(.name)
                 .fieldStyle()
+                .disabled(authMode == .signIn)
             TextField("Email", text: $email)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -75,38 +120,76 @@ struct OnboardingView: View {
         }
     }
 
-    private var profileSection: some View {
-        SectionPanel(title: "Profile") {
-            Picker("Age", selection: $ageRange) {
-                ForEach(AgeRange.allCases) { option in
-                    Text(option.rawValue).tag(option)
-                }
-            }
-            Picker("Sex", selection: $sex) {
-                ForEach(BiologicalSex.allCases) { option in
-                    Text(option.rawValue).tag(option)
-                }
-            }
-            Picker("Goal", selection: $targetBodyDirection) {
-                ForEach(TargetBodyDirection.allCases) { option in
-                    Text(option.rawValue).tag(option)
-                }
-            }
-            Picker("Activity", selection: $activityLevel) {
-                ForEach(ActivityLevel.allCases) { option in
-                    Text(option.rawValue).tag(option)
-                }
-            }
-            Picker("Tone", selection: $coachingTone) {
-                ForEach(CoachingTone.allCases) { option in
-                    Text(option.rawValue).tag(option)
-                }
-            }
+    private var goalSection: some View {
+        SectionPanel(title: "What should Velora optimize for?") {
+            SingleChoiceQuestion(
+                selection: $targetBodyDirection,
+                options: TargetBodyDirection.allCases,
+                label: \.rawValue
+            )
+            SingleChoiceQuestion(
+                title: "Preferred coaching style",
+                selection: $coachingTone,
+                options: CoachingTone.allCases,
+                label: \.rawValue
+            )
+        }
+    }
+
+    private var bodySection: some View {
+        SectionPanel(title: "A little about you") {
+            SingleChoiceQuestion(
+                title: "Age range",
+                selection: $ageRange,
+                options: AgeRange.allCases,
+                label: \.rawValue
+            )
+            SingleChoiceQuestion(
+                title: "Sex",
+                selection: $sex,
+                options: BiologicalSex.allCases,
+                label: \.rawValue
+            )
+            TextField("Height in cm", text: $heightCm)
+                .keyboardType(.decimalPad)
+                .fieldStyle()
+            TextField("Current weight in kg", text: $currentWeightKg)
+                .keyboardType(.decimalPad)
+                .fieldStyle()
+        }
+    }
+
+    private var routineSection: some View {
+        SectionPanel(title: "Routine and food preferences") {
+            SingleChoiceQuestion(
+                title: "Activity level",
+                selection: $activityLevel,
+                options: ActivityLevel.allCases,
+                label: \.rawValue
+            )
+            SingleChoiceQuestion(
+                title: "Typical meal rhythm",
+                selection: $typicalMealSchedule,
+                options: MealSchedule.allCases,
+                label: \.rawValue
+            )
+            MultiChoiceQuestion(
+                title: "Diet preferences",
+                selections: $dietaryPreferences,
+                options: DietaryPreference.allCases,
+                label: \.rawValue
+            )
+            MultiChoiceQuestion(
+                title: "Diet restrictions",
+                selections: $dietaryRestrictions,
+                options: DietaryRestriction.allCases,
+                label: \.rawValue
+            )
         }
     }
 
     private var notesSection: some View {
-        SectionPanel(title: "Important Notes") {
+        SectionPanel(title: "Anything important to remember?") {
             TextEditor(text: $importantNotes)
                 .frame(minHeight: 96)
                 .padding(10)
@@ -119,29 +202,138 @@ struct OnboardingView: View {
         }
     }
 
+    private var reviewSection: some View {
+        SectionPanel(title: "Review") {
+            MetricRow(label: "Name", value: displayName.isEmpty ? "Friend" : displayName)
+            MetricRow(label: "Goal", value: targetBodyDirection.rawValue)
+            MetricRow(label: "Age", value: ageRange.rawValue)
+            if let height = parsedHeightCm {
+                MetricRow(label: "Height", value: "\(formattedNumber(height)) cm")
+            }
+            if let weight = parsedCurrentWeightKg {
+                MetricRow(label: "Current weight", value: "\(formattedNumber(weight)) kg")
+            }
+            MetricRow(label: "Activity", value: activityLevel.rawValue)
+            MetricRow(label: "Meal rhythm", value: typicalMealSchedule.rawValue)
+            MetricRow(label: "Tone", value: coachingTone.rawValue)
+
+            if !dietaryPreferences.isEmpty {
+                MetricRow(label: "Food preferences", value: dietaryPreferences.displayText)
+            }
+
+            if !dietaryRestrictions.isEmpty {
+                MetricRow(label: "Restrictions", value: dietaryRestrictions.displayText)
+            }
+        }
+    }
+
+    private var parsedHeightCm: Double? {
+        Double(heightCm.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var parsedCurrentWeightKg: Double? {
+        Double(currentWeightKg.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     private var disclaimer: some View {
         Text("Velora provides general wellness guidance. It does not diagnose, treat, or replace professional medical advice.")
             .font(.footnote)
             .foregroundStyle(BrandColors.charcoal.opacity(0.68))
     }
 
-    private var continueButton: some View {
-        Button {
+    private var navigationControls: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                if currentStep != .account && authMode == .register {
+                    Button {
+                        moveBack()
+                    } label: {
+                        Text("Back")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+
+                Button {
+                    primaryAction()
+                } label: {
+                    if isAuthenticating {
+                        ProgressView()
+                            .tint(.white)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Text(primaryButtonTitle)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .disabled(!canUsePrimaryAction)
+                .buttonStyle(PrimaryButtonStyle())
+            }
+
+            if authMode == .register && currentStep != .account && currentStep != .review {
+                Button("Skip for now") {
+                    moveForward()
+                }
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(BrandColors.evergreen)
+            }
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        if authMode == .signIn {
+            return "Sign In"
+        }
+
+        if currentStep == .review {
+            return authMode.buttonTitle
+        }
+
+        return "Continue"
+    }
+
+    private var canUsePrimaryAction: Bool {
+        guard !isAuthenticating else {
+            return false
+        }
+
+        if authMode == .signIn {
+            return !email.isEmpty && !password.isEmpty
+        }
+
+        switch currentStep {
+        case .account:
+            return !displayName.isEmpty && !email.isEmpty && !password.isEmpty
+        default:
+            return true
+        }
+    }
+
+    private func primaryAction() {
+        if authMode == .signIn || currentStep == .review {
             Task {
                 await authenticateAndContinue()
             }
-        } label: {
-            if isAuthenticating {
-                ProgressView()
-                    .tint(.white)
-                    .frame(maxWidth: .infinity)
-            } else {
-                Text(authMode.buttonTitle)
-                    .frame(maxWidth: .infinity)
-            }
+            return
         }
-        .disabled(isAuthenticating || email.isEmpty || password.isEmpty)
-        .buttonStyle(PrimaryButtonStyle())
+
+        moveForward()
+    }
+
+    private func moveForward() {
+        guard let nextStep = currentStep.next else {
+            return
+        }
+
+        currentStep = nextStep
+    }
+
+    private func moveBack() {
+        guard let previousStep = currentStep.previous else {
+            return
+        }
+
+        currentStep = previousStep
     }
 
     private func authenticateAndContinue() async {
@@ -172,18 +364,23 @@ struct OnboardingView: View {
                 return
             }
 
+            guard authMode == .register else {
+                appState.completeOnboarding(with: signedInPlaceholderProfile(for: user), user: user)
+                return
+            }
+
             let profile = UserProfile(
                 id: user.id,
                 displayName: displayName.isEmpty ? "Friend" : displayName,
                 ageRange: ageRange,
                 sex: sex,
-                heightCm: nil,
-                currentWeightKg: nil,
+                heightCm: parsedHeightCm,
+                currentWeightKg: parsedCurrentWeightKg,
                 targetBodyDirection: targetBodyDirection,
                 activityLevel: activityLevel,
-                dietaryPreferences: [],
-                dietaryRestrictions: [],
-                typicalMealSchedule: "",
+                dietaryPreferences: dietaryPreferences.map(\.rawValue).sorted(),
+                dietaryRestrictions: dietaryRestrictions.map(\.rawValue).sorted(),
+                typicalMealSchedule: typicalMealSchedule.rawValue,
                 coachingTone: coachingTone,
                 importantNotes: importantNotes
                     .split(separator: "\n")
@@ -199,6 +396,62 @@ struct OnboardingView: View {
         } catch {
             authMessage = error.localizedDescription
         }
+    }
+
+    private func signedInPlaceholderProfile(for user: AuthenticatedUser) -> UserProfile {
+        UserProfile(
+            id: user.id,
+            displayName: "Friend",
+            ageRange: nil,
+            sex: nil,
+            heightCm: nil,
+            currentWeightKg: nil,
+            targetBodyDirection: .maintain,
+            activityLevel: .moderate,
+            dietaryPreferences: [],
+            dietaryRestrictions: [],
+            typicalMealSchedule: "",
+            coachingTone: .calm,
+            importantNotes: [],
+            updatedAt: .now
+        )
+    }
+
+    private func formattedNumber(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+}
+
+private enum OnboardingStep: String, CaseIterable, Identifiable {
+    case account
+    case goal
+    case body
+    case routine
+    case notes
+    case review
+
+    var id: String { rawValue }
+
+    var index: Int {
+        Self.allCases.firstIndex(of: self) ?? 0
+    }
+
+    var next: OnboardingStep? {
+        let steps = Self.allCases
+        let nextIndex = index + 1
+        guard steps.indices.contains(nextIndex) else {
+            return nil
+        }
+        return steps[nextIndex]
+    }
+
+    var previous: OnboardingStep? {
+        let steps = Self.allCases
+        let previousIndex = index - 1
+        guard steps.indices.contains(previousIndex) else {
+            return nil
+        }
+        return steps[previousIndex]
     }
 }
 
@@ -224,6 +477,154 @@ private enum AuthMode: String, CaseIterable, Identifiable {
         case .signIn:
             "Sign In"
         }
+    }
+}
+
+private enum MealSchedule: String, CaseIterable, Identifiable, Hashable {
+    case balanced = "3 meals a day"
+    case smallFrequent = "Small frequent meals"
+    case intermittent = "Intermittent fasting"
+    case variable = "Changes day to day"
+
+    var id: String { rawValue }
+}
+
+private enum DietaryPreference: String, CaseIterable, Identifiable, Hashable {
+    case highProtein = "High protein"
+    case mostlyHomeCooked = "Mostly home-cooked"
+    case plantForward = "Plant-forward"
+    case quickMeals = "Quick meals"
+
+    var id: String { rawValue }
+}
+
+private enum DietaryRestriction: String, CaseIterable, Identifiable, Hashable {
+    case dairyFree = "Dairy-free"
+    case glutenFree = "Gluten-free"
+    case lowSodium = "Low sodium"
+    case noPork = "No pork"
+    case none = "None"
+
+    var id: String { rawValue }
+}
+
+private struct SingleChoiceQuestion<Option: Identifiable & Hashable>: View {
+    var title: String?
+    @Binding var selection: Option
+    var options: [Option]
+    var label: KeyPath<Option, String>
+
+    init(
+        title: String? = nil,
+        selection: Binding<Option>,
+        options: [Option],
+        label: KeyPath<Option, String>
+    ) {
+        self.title = title
+        _selection = selection
+        self.options = options
+        self.label = label
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) {
+                ForEach(options) { option in
+                    ChoiceButton(
+                        title: option[keyPath: label],
+                        isSelected: selection == option
+                    ) {
+                        selection = option
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MultiChoiceQuestion<Option: Identifiable & Hashable>: View {
+    var title: String
+    @Binding var selections: Set<Option>
+    var options: [Option]
+    var label: KeyPath<Option, String>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.charcoal)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) {
+                ForEach(options) { option in
+                    ChoiceButton(
+                        title: option[keyPath: label],
+                        isSelected: selections.contains(option)
+                    ) {
+                        toggle(option)
+                    }
+                }
+            }
+        }
+    }
+
+    private func toggle(_ option: Option) {
+        if selections.contains(option) {
+            selections.remove(option)
+        } else {
+            selections.insert(option)
+        }
+    }
+}
+
+private struct ChoiceButton: View {
+    var title: String
+    var isSelected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .padding(.horizontal, 10)
+        }
+        .foregroundStyle(isSelected ? .white : BrandColors.evergreen)
+        .background(isSelected ? BrandColors.evergreen : .white)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(isSelected ? BrandColors.evergreen : BrandColors.sage.opacity(0.75), lineWidth: 1)
+        )
+    }
+}
+
+private struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(BrandColors.evergreen)
+            .padding(.vertical, 15)
+            .background(configuration.isPressed ? BrandColors.sage.opacity(0.45) : .white)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
+            )
+    }
+}
+
+private extension Set where Element: RawRepresentable, Element.RawValue == String {
+    var displayText: String {
+        map(\.rawValue).sorted().joined(separator: ", ")
     }
 }
 
