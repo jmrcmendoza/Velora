@@ -3,7 +3,7 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject private var appState: AppState
     @State private var currentStep: OnboardingStep = .account
-    @State private var authMode: AuthMode = .register
+    @State private var authMode: AuthMode = .signIn
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
@@ -26,44 +26,48 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     header
-                    progressHeader
                     stepContent
                     disclaimer
                     navigationControls
                 }
-                .padding(24)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 30)
             }
             .background(BrandColors.ivory.ignoresSafeArea())
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Velora")
-                .font(.system(size: 42, weight: .semibold, design: .rounded))
-                .foregroundStyle(BrandColors.evergreen)
-            Text("Personal wellness, guided intelligently.")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(BrandColors.charcoal)
-            Text("Set up your private profile so coaching can match your goals, routine, and preferences.")
-                .font(.body)
-                .foregroundStyle(BrandColors.charcoal.opacity(0.72))
-        }
-    }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                VeloraMark(size: 56)
 
-    private var progressHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                ForEach(OnboardingStep.allCases) { step in
-                    Capsule()
-                        .fill(step.index <= currentStep.index ? BrandColors.evergreen : BrandColors.sage.opacity(0.45))
-                        .frame(height: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Velora")
+                        .font(.system(size: 34, weight: .semibold, design: .default))
+                        .foregroundStyle(BrandColors.evergreen)
+                    Text("AI Wellness Coach")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.gold)
                 }
             }
 
-            Text("Step \(currentStep.index + 1) of \(OnboardingStep.allCases.count)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(BrandColors.evergreen)
+            Text("Personal wellness, guided intelligently.")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(BrandColors.charcoal)
+            Text(headerSubtitle)
+                .font(.callout)
+                .lineSpacing(2)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.74))
+        }
+    }
+
+    private var headerSubtitle: String {
+        switch authMode {
+        case .register:
+            "Connect your health data, track meals with confidence, and receive daily guidance shaped around your life."
+        case .signIn:
+            "Sign in to continue your calm daily wellness guidance."
         }
     }
 
@@ -86,23 +90,13 @@ struct OnboardingView: View {
     }
 
     private var accountSection: some View {
-        SectionPanel(title: "Account") {
-            Picker("Mode", selection: $authMode) {
-                ForEach(AuthMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: authMode) { _, newValue in
-                if newValue == .signIn {
-                    currentStep = .account
-                }
+        SectionPanel(title: authMode.accountTitle) {
+            if authMode == .register {
+                TextField("Name", text: $displayName)
+                    .textContentType(.name)
+                    .fieldStyle()
             }
 
-            TextField("Name", text: $displayName)
-                .textContentType(.name)
-                .fieldStyle()
-                .disabled(authMode == .signIn)
             TextField("Email", text: $email)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -121,7 +115,7 @@ struct OnboardingView: View {
     }
 
     private var goalSection: some View {
-        SectionPanel(title: "What should Velora optimize for?") {
+        SectionPanel(title: "What are you working toward?") {
             SingleChoiceQuestion(
                 selection: $targetBodyDirection,
                 options: TargetBodyDirection.allCases,
@@ -137,7 +131,7 @@ struct OnboardingView: View {
     }
 
     private var bodySection: some View {
-        SectionPanel(title: "A little about you") {
+        SectionPanel(title: "Personal profile") {
             SingleChoiceQuestion(
                 title: "Age range",
                 selection: $ageRange,
@@ -160,7 +154,7 @@ struct OnboardingView: View {
     }
 
     private var routineSection: some View {
-        SectionPanel(title: "Routine and food preferences") {
+        SectionPanel(title: "Daily rhythm") {
             SingleChoiceQuestion(
                 title: "Activity level",
                 selection: $activityLevel,
@@ -189,7 +183,7 @@ struct OnboardingView: View {
     }
 
     private var notesSection: some View {
-        SectionPanel(title: "Anything important to remember?") {
+        SectionPanel(title: "Important notes") {
             TextEditor(text: $importantNotes)
                 .frame(minHeight: 96)
                 .padding(10)
@@ -238,6 +232,7 @@ struct OnboardingView: View {
     private var disclaimer: some View {
         Text("Velora provides general wellness guidance. It does not diagnose, treat, or replace professional medical advice.")
             .font(.footnote)
+            .lineSpacing(2)
             .foregroundStyle(BrandColors.charcoal.opacity(0.68))
     }
 
@@ -273,6 +268,22 @@ struct OnboardingView: View {
             if authMode == .register && currentStep != .account && currentStep != .review {
                 Button("Skip for now") {
                     moveForward()
+                }
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(BrandColors.evergreen)
+            }
+
+            if authMode == .signIn {
+                Button {
+                    startRegistration()
+                } label: {
+                    Text("New to Velora? Create an account")
+                        .font(.callout.weight(.semibold))
+                }
+                .foregroundStyle(BrandColors.evergreen)
+            } else if currentStep == .account {
+                Button("Already have an account? Sign in") {
+                    startSignIn()
                 }
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(BrandColors.evergreen)
@@ -334,6 +345,18 @@ struct OnboardingView: View {
         }
 
         currentStep = previousStep
+    }
+
+    private func startRegistration() {
+        authMode = .register
+        currentStep = .account
+        authMessage = nil
+    }
+
+    private func startSignIn() {
+        authMode = .signIn
+        currentStep = .account
+        authMessage = nil
     }
 
     private func authenticateAndContinue() async {
@@ -470,6 +493,15 @@ private enum AuthMode: String, CaseIterable, Identifiable {
         }
     }
 
+    var accountTitle: String {
+        switch self {
+        case .register:
+            "Create your account"
+        case .signIn:
+            "Welcome back"
+        }
+    }
+
     var buttonTitle: String {
         switch self {
         case .register:
@@ -598,11 +630,11 @@ private struct ChoiceButton: View {
                 .padding(.horizontal, 10)
         }
         .foregroundStyle(isSelected ? .white : BrandColors.evergreen)
-        .background(isSelected ? BrandColors.evergreen : .white)
+        .background(isSelected ? BrandColors.evergreen : BrandColors.ivory.opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(isSelected ? BrandColors.evergreen : BrandColors.sage.opacity(0.75), lineWidth: 1)
+                .stroke(isSelected ? BrandColors.gold.opacity(0.65) : BrandColors.sage.opacity(0.75), lineWidth: 1)
         )
     }
 }

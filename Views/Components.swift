@@ -8,14 +8,56 @@ enum BrandColors {
     static let charcoal = Color(red: 0.18, green: 0.20, blue: 0.20)
 }
 
+struct VeloraMark: View {
+    var size: CGFloat = 56
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(BrandColors.evergreen)
+            FlowingVShape()
+                .stroke(
+                    BrandColors.ivory,
+                    style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round, lineJoin: .round)
+                )
+                .padding(size * 0.24)
+            Circle()
+                .fill(BrandColors.gold)
+                .frame(width: size * 0.11, height: size * 0.11)
+                .offset(x: size * 0.22, y: -size * 0.18)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct FlowingVShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.08, y: rect.minY + rect.height * 0.2))
+        path.addCurve(
+            to: CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.06),
+            control1: CGPoint(x: rect.minX + rect.width * 0.22, y: rect.minY + rect.height * 0.42),
+            control2: CGPoint(x: rect.minX + rect.width * 0.34, y: rect.maxY - rect.height * 0.02)
+        )
+        path.addCurve(
+            to: CGPoint(x: rect.maxX - rect.width * 0.08, y: rect.minY + rect.height * 0.14),
+            control1: CGPoint(x: rect.minX + rect.width * 0.64, y: rect.maxY - rect.height * 0.22),
+            control2: CGPoint(x: rect.maxX - rect.width * 0.24, y: rect.minY + rect.height * 0.34)
+        )
+
+        return path
+    }
+}
+
 struct SectionPanel<Content: View>: View {
     var title: String
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.headline)
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(BrandColors.charcoal)
             content
         }
@@ -62,7 +104,7 @@ struct ActionButton: View {
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.headline.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.vertical, 15)
             .background(configuration.isPressed ? BrandColors.charcoal : BrandColors.evergreen)
@@ -86,8 +128,8 @@ struct ActionButtonStyle: ButtonStyle {
 
 extension View {
     func panelStyle() -> some View {
-        padding(16)
-            .background(.white.opacity(0.88))
+        padding(18)
+            .background(.white.opacity(0.92))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
@@ -98,7 +140,7 @@ extension View {
 
 extension View {
     func fieldStyle() -> some View {
-        padding(12)
+        padding(13)
             .background(.white)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
@@ -107,4 +149,3 @@ extension View {
             )
     }
 }
-
