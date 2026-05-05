@@ -28,3 +28,29 @@ Working project space for `Velora: AI Wellness Coach`.
 
 Do not put Supabase secret keys or service-role keys in the iOS app.
 `Config/Local.xcconfig` is ignored by git; `Config/Local.example.xcconfig` stays as the safe template.
+
+## Supabase Edge Functions
+
+Daily coach AI generation is scaffolded in `supabase/functions/daily-coach`.
+The iOS app calls this function through Supabase Auth and falls back to local rule-based cards if the function is missing, misconfigured, or returns an error.
+
+Required function secrets:
+
+- `OPENAI_API_KEY`
+- `OPENAI_DAILY_COACH_MODEL`, optional; defaults to `gpt-5.4-mini`
+
+Local function environment template:
+
+```sh
+cp supabase/functions/.env.example supabase/functions/.env
+```
+
+Deploy/setup commands:
+
+```sh
+supabase secrets set OPENAI_API_KEY=sk-proj-your-openai-key
+supabase secrets set OPENAI_DAILY_COACH_MODEL=gpt-5.4-mini
+supabase functions deploy daily-coach
+```
+
+Do not commit `supabase/functions/.env`.

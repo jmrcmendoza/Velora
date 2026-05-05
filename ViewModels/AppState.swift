@@ -46,7 +46,8 @@ final class AppState: ObservableObject {
         do {
             coachSyncStatus = "Loading daily coaching"
             let coachService = try coachServiceFactory()
-            coachCards = try await coachService.generateDailyCards(profile: profile, snapshot: healthSnapshot)
+            let generation = try await coachService.generateDailyCards(profile: profile, snapshot: healthSnapshot)
+            coachCards = generation.cards
             coachSyncStatus = "Daily coaching updated"
         } catch {
             coachSyncStatus = error.localizedDescription

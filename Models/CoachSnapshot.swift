@@ -9,3 +9,8 @@ struct CoachSnapshot: Identifiable, Codable, Equatable {
     var model: String
     var createdAt: Date
 }
+
+struct CoachGeneration: Codable, Equatable {
+    var cards: [CoachCard]
+    var model: String
+}

@@ -25,3 +25,5 @@ fastlane/test_output/
 .env.*
 Config/Local.xcconfig
 Config/Secrets.xcconfig
+!supabase/functions/.env.example
+supabase/.temp/

@@ -2,39 +2,68 @@ import Foundation
 
 final class DailyCoachService: CoachServicing {
     private let snapshotSyncService: CoachSnapshotSyncing
+    private let remoteCoachService: CoachServicing?
     private let calendar: Calendar
 
-    init(snapshotSyncService: CoachSnapshotSyncing, calendar: Calendar = .current) {
+    init(
+        snapshotSyncService: CoachSnapshotSyncing,
+        remoteCoachService: CoachServicing? = nil,
+        calendar: Calendar = .current
+    ) {
         self.snapshotSyncService = snapshotSyncService
+        self.remoteCoachService = remoteCoachService
         self.calendar = calendar
     }
 
     convenience init() throws {
-        try self.init(snapshotSyncService: CoachSnapshotSyncService())
+        let supabaseService = try SupabaseService()
+        self.init(
+            snapshotSyncService: CoachSnapshotSyncService(supabaseService: supabaseService),
+            remoteCoachService: EdgeCoachService(supabaseService: supabaseService)
+        )
     }
 
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> [CoachCard] {
+    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
         if let cachedSnapshot = try await snapshotSyncService.fetchSnapshot(for: profile.id, on: snapshot.date) {
-            return cachedSnapshot.cards
+            return CoachGeneration(cards: cachedSnapshot.cards, model: cachedSnapshot.model)
         }
 
-        let cards = Self.makeFallbackCards(profile: profile, snapshot: snapshot)
+        let generation = try await makeCards(profile: profile, snapshot: snapshot)
         let coachSnapshot = CoachSnapshot(
             id: UUID(),
             userId: profile.id,
             snapshotDate: calendar.startOfDay(for: snapshot.date),
             healthSnapshot: snapshot,
-            cards: cards,
-            model: "local-rules-v1",
+            cards: generation.cards,
+            model: generation.model,
             createdAt: .now
         )
 
         try await snapshotSyncService.saveSnapshot(coachSnapshot)
-        return cards
+        return generation
+    }
+
+    private func makeCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
+        guard let remoteCoachService else {
+            return Self.makeFallbackGeneration(profile: profile, snapshot: snapshot)
+        }
+
+        do {
+            return try await remoteCoachService.generateDailyCards(profile: profile, snapshot: snapshot)
+        } catch {
+            return Self.makeFallbackGeneration(profile: profile, snapshot: snapshot)
+        }
     }
 }
 
 private extension DailyCoachService {
+    static func makeFallbackGeneration(profile: UserProfile, snapshot: HealthSnapshot) -> CoachGeneration {
+        CoachGeneration(
+            cards: makeFallbackCards(profile: profile, snapshot: snapshot),
+            model: "local-rules-v1"
+        )
+    }
+
     static func makeFallbackCards(profile: UserProfile, snapshot: HealthSnapshot) -> [CoachCard] {
         [
             foodCard(profile: profile, snapshot: snapshot),

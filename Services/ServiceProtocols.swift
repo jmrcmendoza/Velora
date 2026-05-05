@@ -34,7 +34,7 @@ protocol HealthServicing {
 }
 
 protocol CoachServicing {
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> [CoachCard]
+    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration
 }
 
 protocol MealEstimating {
