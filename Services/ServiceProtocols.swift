@@ -43,5 +43,5 @@ protocol CoachServicing {
 }
 
 protocol MealEstimating {
-    func estimateMeal(from imageData: Data, profile: UserProfile) async throws -> MealEstimateResult
+    func estimateMeal(from imageData: Data, details: String, profile: UserProfile) async throws -> MealEstimateResult
 }

@@ -15,15 +15,18 @@ final class AppState: ObservableObject {
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
+    private let mealEstimatingFactory: () throws -> MealEstimating
 
     init(
         healthService: HealthServicing = HealthKitService(),
         coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() },
-        mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() }
+        mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
+        mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
         self.mealRecordSyncFactory = mealRecordSyncFactory
+        self.mealEstimatingFactory = mealEstimatingFactory
     }
 
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
@@ -67,6 +70,39 @@ final class AppState: ObservableObject {
         try await mealRecordSync.saveMeal(meal, for: authenticatedUser.id)
         mealRecords.insert(meal, at: 0)
         mealSyncStatus = "Meal saved"
+    }
+
+    func saveReviewedMeal(imageData: Data, details: String) async throws {
+        let estimate = try await mealEstimate(for: imageData, details: details)
+        let meal = MealRecord(
+            id: UUID(),
+            capturedAt: .now,
+            photoPath: nil,
+            rawEstimate: estimate,
+            finalUserEditedValues: estimate,
+            healthKitWriteStatus: .notRequested
+        )
+
+        try await saveMeal(meal)
+    }
+
+    private func mealEstimate(for imageData: Data, details: String) async throws -> MealEstimateResult {
+        if AppConfig.isAICoachingEnabled {
+            mealSyncStatus = "Estimating meal"
+            let mealEstimating = try mealEstimatingFactory()
+            return try await mealEstimating.estimateMeal(from: imageData, details: details, profile: profile)
+        }
+
+        return MealEstimateResult(
+            mealName: details,
+            servingsText: "",
+            caloriesKcal: 0,
+            proteinG: 0,
+            carbsG: 0,
+            fatG: 0,
+            confidence: 0,
+            assumptions: ["AI meal estimates are off for testing."]
+        )
     }
 
     var todayMealTotals: DietaryTotals {

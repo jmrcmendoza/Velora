@@ -163,28 +163,8 @@ struct MealReviewView: View {
         isSaving = true
         defer { isSaving = false }
 
-        let estimate = MealEstimateResult(
-            mealName: details,
-            servingsText: "",
-            caloriesKcal: 0,
-            proteinG: 0,
-            carbsG: 0,
-            fatG: 0,
-            confidence: 0,
-            assumptions: ["Awaiting AI nutrition estimate from saved photo and meal details."]
-        )
-
-        let meal = MealRecord(
-            id: UUID(),
-            capturedAt: .now,
-            photoPath: nil,
-            rawEstimate: estimate,
-            finalUserEditedValues: estimate,
-            healthKitWriteStatus: .notRequested
-        )
-
         do {
-            try await appState.saveMeal(meal)
+            try await appState.saveReviewedMeal(imageData: imageData, details: details)
             onFinished()
         } catch {
             errorMessage = error.localizedDescription
