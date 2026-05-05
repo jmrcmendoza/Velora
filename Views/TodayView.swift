@@ -5,6 +5,7 @@ struct TodayView: View {
     @State private var isShowingMealReview = false
     @State private var selectedAction: TodayQuickAction = .scanMeal
     @State private var isActionCarouselCompact = false
+    @State private var previewAction: TodayQuickAction?
 
     var body: some View {
         NavigationStack {
@@ -51,6 +52,9 @@ struct TodayView: View {
             .sheet(isPresented: $isShowingMealReview) {
                 MealCaptureFlowView()
                     .environmentObject(appState)
+            }
+            .sheet(item: $previewAction) { action in
+                QuickActionPreviewView(action: action)
             }
             .toolbar {
                 Button {
@@ -204,7 +208,52 @@ struct TodayView: View {
         case .scanMeal:
             isShowingMealReview = true
         case .dietCoach, .workoutCoach, .checkIn:
-            break
+            previewAction = selectedAction
+        }
+    }
+}
+
+private struct QuickActionPreviewView: View {
+    @Environment(\.dismiss) private var dismiss
+    var action: TodayQuickAction
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                BrandIconBadge(
+                    systemImage: action.systemImage,
+                    foregroundColor: .white,
+                    backgroundColor: BrandColors.evergreen
+                )
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(action.title)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(BrandColors.evergreen)
+
+                    Text(action.placeholderText)
+                        .font(.callout)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.74))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+            .background(BrandBackground())
+            .navigationTitle(action.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundStyle(BrandColors.evergreen)
+                }
+            }
         }
     }
 }
@@ -384,6 +433,19 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
             "figure.strengthtraining.traditional"
         case .checkIn:
             "slider.horizontal.3"
+        }
+    }
+
+    var placeholderText: String {
+        switch self {
+        case .scanMeal:
+            "Capture a meal photo, add details, and save an estimate."
+        case .dietCoach:
+            "Diet coaching will use your profile, meals, goals, and important notes to suggest practical food choices."
+        case .workoutCoach:
+            "Workout coaching will use your goal, activity level, and Apple Health context to suggest movement for the day."
+        case .checkIn:
+            "Check-In will let you add current context like energy, hunger, soreness, schedule, and anything the coach should consider."
         }
     }
 
