@@ -27,6 +27,7 @@
 		100000000000000000000018 /* ProfileSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* ProfileSyncService.swift */; };
 		100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* ImportantNotesSyncService.swift */; };
 		100000000000000000000020 /* AIContextSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* AIContextSyncService.swift */; };
+		100000000000000000000021 /* HealthKitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023 /* HealthKitService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -52,6 +53,8 @@
 		200000000000000000000020 /* ImportantNotesSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportantNotesSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000021 /* AIContextSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIContextSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = SOURCE_ROOT; };
+		200000000000000000000023 /* HealthKitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitService.swift; sourceTree = "<group>"; };
+		200000000000000000000024 /* Velora.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Config/Velora.entitlements; sourceTree = SOURCE_ROOT; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -100,6 +103,7 @@
 				200000000000000000000021 /* AIContextSyncService.swift */,
 				200000000000000000000013 /* AppConfig.swift */,
 				200000000000000000000018 /* AuthService.swift */,
+				200000000000000000000023 /* HealthKitService.swift */,
 				200000000000000000000020 /* ImportantNotesSyncService.swift */,
 				200000000000000000000019 /* ProfileSyncService.swift */,
 				200000000000000000000009 /* ServiceProtocols.swift */,
@@ -132,6 +136,7 @@
 				200000000000000000000022 /* Info.plist */,
 				200000000000000000000015 /* Local.example.xcconfig */,
 				200000000000000000000014 /* Local.xcconfig */,
+				200000000000000000000024 /* Velora.entitlements */,
 			);
 			name = Config;
 			sourceTree = "<group>";
@@ -237,6 +242,7 @@
 				100000000000000000000018 /* ProfileSyncService.swift in Sources */,
 				100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */,
 				100000000000000000000020 /* AIContextSyncService.swift in Sources */,
+				100000000000000000000021 /* HealthKitService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -363,6 +369,7 @@
 			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -386,6 +393,7 @@
 			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";

@@ -18,9 +18,16 @@ struct TodayView: View {
             .background(BrandBackground())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                await appState.refreshHealthSnapshot()
+            }
             .toolbar {
-                Button {} label: {
-                    Image(systemName: "gearshape")
+                Button {
+                    Task {
+                        await appState.refreshHealthSnapshot()
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
                         .foregroundStyle(BrandColors.evergreen)
                 }
             }
@@ -48,9 +55,9 @@ struct TodayView: View {
                 .foregroundStyle(BrandColors.charcoal.opacity(0.76))
 
             HStack(spacing: 8) {
-                Label("Health sync ready", systemImage: "heart.text.square")
+                Label(appState.healthSyncStatus, systemImage: "heart.text.square")
                 Spacer()
-                Text("Updated now")
+                Text(appState.healthSnapshot.date.formatted(date: .omitted, time: .shortened))
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(BrandColors.evergreen.opacity(0.82))
