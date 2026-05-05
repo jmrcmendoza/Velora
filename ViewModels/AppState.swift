@@ -7,12 +7,18 @@ final class AppState: ObservableObject {
     @Published var profile = UserProfile.empty
     @Published var healthSnapshot = HealthSnapshot.placeholder
     @Published var healthSyncStatus = "Health sync ready"
+    @Published var coachSyncStatus = "Daily coaching ready"
     @Published var coachCards = CoachCard.placeholderCards
 
     private let healthService: HealthServicing
+    private let coachServiceFactory: () throws -> CoachServicing
 
-    init(healthService: HealthServicing = HealthKitService()) {
+    init(
+        healthService: HealthServicing = HealthKitService(),
+        coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() }
+    ) {
         self.healthService = healthService
+        self.coachServiceFactory = coachServiceFactory
     }
 
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
@@ -29,6 +35,21 @@ final class AppState: ObservableObject {
             healthSyncStatus = "Health sync updated"
         } catch {
             healthSyncStatus = error.localizedDescription
+        }
+    }
+
+    func refreshDailyCoach() async {
+        guard authenticatedUser != nil else {
+            return
+        }
+
+        do {
+            coachSyncStatus = "Loading daily coaching"
+            let coachService = try coachServiceFactory()
+            coachCards = try await coachService.generateDailyCards(profile: profile, snapshot: healthSnapshot)
+            coachSyncStatus = "Daily coaching updated"
+        } catch {
+            coachSyncStatus = error.localizedDescription
         }
     }
 }

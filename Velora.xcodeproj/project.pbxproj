@@ -28,6 +28,9 @@
 		100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* ImportantNotesSyncService.swift */; };
 		100000000000000000000020 /* AIContextSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* AIContextSyncService.swift */; };
 		100000000000000000000021 /* HealthKitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023 /* HealthKitService.swift */; };
+		100000000000000000000022 /* CoachSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000025 /* CoachSnapshot.swift */; };
+		100000000000000000000023 /* CoachSnapshotSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000026 /* CoachSnapshotSyncService.swift */; };
+		100000000000000000000024 /* DailyCoachService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000027 /* DailyCoachService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,6 +58,9 @@
 		200000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = SOURCE_ROOT; };
 		200000000000000000000023 /* HealthKitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitService.swift; sourceTree = "<group>"; };
 		200000000000000000000024 /* Velora.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Config/Velora.entitlements; sourceTree = SOURCE_ROOT; };
+		200000000000000000000025 /* CoachSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachSnapshot.swift; sourceTree = "<group>"; };
+		200000000000000000000026 /* CoachSnapshotSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachSnapshotSyncService.swift; sourceTree = "<group>"; };
+		200000000000000000000027 /* DailyCoachService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyCoachService.swift; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -90,6 +96,7 @@
 				200000000000000000000017 /* AuthenticatedUser.swift */,
 				200000000000000000000008 /* AIContextState.swift */,
 				200000000000000000000006 /* CoachCard.swift */,
+				200000000000000000000025 /* CoachSnapshot.swift */,
 				200000000000000000000005 /* HealthSnapshot.swift */,
 				200000000000000000000007 /* MealModels.swift */,
 				200000000000000000000004 /* UserProfile.swift */,
@@ -103,6 +110,8 @@
 				200000000000000000000021 /* AIContextSyncService.swift */,
 				200000000000000000000013 /* AppConfig.swift */,
 				200000000000000000000018 /* AuthService.swift */,
+				200000000000000000000026 /* CoachSnapshotSyncService.swift */,
+				200000000000000000000027 /* DailyCoachService.swift */,
 				200000000000000000000023 /* HealthKitService.swift */,
 				200000000000000000000020 /* ImportantNotesSyncService.swift */,
 				200000000000000000000019 /* ProfileSyncService.swift */,
@@ -243,6 +252,9 @@
 				100000000000000000000019 /* ImportantNotesSyncService.swift in Sources */,
 				100000000000000000000020 /* AIContextSyncService.swift in Sources */,
 				100000000000000000000021 /* HealthKitService.swift in Sources */,
+				100000000000000000000022 /* CoachSnapshot.swift in Sources */,
+				100000000000000000000023 /* CoachSnapshotSyncService.swift in Sources */,
+				100000000000000000000024 /* DailyCoachService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

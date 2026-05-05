@@ -22,6 +22,11 @@ protocol AIContextSyncing {
     func upsertContext(for profile: UserProfile) async throws
 }
 
+protocol CoachSnapshotSyncing {
+    func fetchSnapshot(for userId: UUID, on date: Date) async throws -> CoachSnapshot?
+    func saveSnapshot(_ snapshot: CoachSnapshot) async throws
+}
+
 @MainActor
 protocol HealthServicing {
     func requestAuthorization() async throws

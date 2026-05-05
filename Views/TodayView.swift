@@ -20,11 +20,13 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 await appState.refreshHealthSnapshot()
+                await appState.refreshDailyCoach()
             }
             .toolbar {
                 Button {
                     Task {
                         await appState.refreshHealthSnapshot()
+                        await appState.refreshDailyCoach()
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
@@ -104,7 +106,14 @@ struct TodayView: View {
 
     private var coachCards: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Coach cards")
+            HStack {
+                sectionTitle("Coach cards")
+                Spacer()
+                Text(appState.coachSyncStatus)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.violet)
+            }
+
             ForEach(appState.coachCards) { card in
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
