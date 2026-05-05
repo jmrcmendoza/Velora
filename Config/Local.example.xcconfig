@@ -4,3 +4,4 @@
 SLASH = /
 SUPABASE_URL = https:$(SLASH)$(SLASH)your-project-ref.supabase.co
 SUPABASE_PUBLISHABLE_KEY = your-publishable-key
+AI_COACHING_ENABLED = NO

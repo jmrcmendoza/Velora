@@ -25,6 +25,7 @@ Working project space for `Velora: AI Wellness Coach`.
 4. Copy the API URL and publishable key.
 5. Copy `Config/Local.example.xcconfig` to `Config/Local.xcconfig`.
 6. Put the API URL and publishable key in `Config/Local.xcconfig`.
+7. Set `AI_COACHING_ENABLED = YES` only when you want the app to call the deployed AI coach function.
 
 Do not put Supabase secret keys or service-role keys in the iOS app.
 `Config/Local.xcconfig` is ignored by git; `Config/Local.example.xcconfig` stays as the safe template.

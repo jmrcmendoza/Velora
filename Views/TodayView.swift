@@ -57,12 +57,14 @@ struct TodayView: View {
                 .foregroundStyle(BrandColors.charcoal.opacity(0.76))
 
             HStack(spacing: 8) {
-                Label(appState.healthSyncStatus, systemImage: "heart.text.square")
+                Label(appState.healthDataState.headerStatusText, systemImage: appState.healthDataState.systemImage)
                 Spacer()
-                Text(appState.healthSnapshot.date.formatted(date: .omitted, time: .shortened))
+                if appState.healthDataState.showsUpdatedTime {
+                    Text(appState.healthSnapshot.date.formatted(date: .omitted, time: .shortened))
+                }
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(BrandColors.evergreen.opacity(0.82))
+            .foregroundStyle(appState.healthDataState.tint.opacity(0.86))
         }
         .panelStyle()
     }
@@ -83,7 +85,22 @@ struct TodayView: View {
         let snapshot = appState.healthSnapshot
 
         return VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Health sync")
+            HStack(alignment: .firstTextBaseline) {
+                sectionTitle("Your day so far")
+                Spacer()
+                Text(appState.healthDataState.summaryStatusText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(appState.healthDataState.tint)
+            }
+
+            if let message = appState.healthDataState.detailText {
+                Text(message)
+                    .font(.footnote)
+                    .lineSpacing(2)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 StatTile(title: "Steps", value: snapshot.steps.formatted(), systemImage: "figure.walk")
                 StatTile(title: "Active energy", value: "\(Int(snapshot.activeEnergyKcal)) kcal", systemImage: "flame")
@@ -95,7 +112,7 @@ struct TodayView: View {
                 )
             }
 
-            SectionPanel(title: "Meals today", subtitle: "Logged nutrition from meal review and Apple Health.") {
+            SectionPanel(title: "Meals today", subtitle: appState.healthDataState.mealSubtitle) {
                 MetricRow(label: "Calories", value: "\(Int(snapshot.dietaryTotals.caloriesKcal)) kcal")
                 MetricRow(label: "Protein", value: "\(Int(snapshot.dietaryTotals.proteinG)) g")
                 MetricRow(label: "Carbs", value: "\(Int(snapshot.dietaryTotals.carbsG)) g")
@@ -158,6 +175,90 @@ private extension CoachCardType {
         case .lifestyle:
             "leaf"
         }
+    }
+}
+
+private extension HealthDataState {
+    var headerStatusText: String {
+        switch self {
+        case .sample:
+            "Sample day shown"
+        case .refreshing:
+            "Reading Apple Health"
+        case .appleHealth:
+            "Updated from Apple Health"
+        case .unavailable:
+            "Apple Health unavailable"
+        }
+    }
+
+    var summaryStatusText: String {
+        switch self {
+        case .sample:
+            "Sample"
+        case .refreshing:
+            "Updating"
+        case .appleHealth:
+            "From Apple Health"
+        case .unavailable:
+            "Needs attention"
+        }
+    }
+
+    var detailText: String? {
+        switch self {
+        case .sample:
+            "These are example values until Velora can read today’s Apple Health data."
+        case .refreshing:
+            "Velora is checking your allowed Apple Health data for today."
+        case .appleHealth:
+            nil
+        case .unavailable(let message):
+            message
+        }
+    }
+
+    var mealSubtitle: String {
+        switch self {
+        case .appleHealth:
+            "Logged nutrition from meal review and Apple Health."
+        case .refreshing:
+            "Updating meal totals from Apple Health."
+        case .sample, .unavailable:
+            "Example nutrition totals shown until real data is available."
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .sample:
+            "info.circle"
+        case .refreshing:
+            "arrow.triangle.2.circlepath"
+        case .appleHealth:
+            "heart.text.square"
+        case .unavailable:
+            "exclamationmark.circle"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .sample, .refreshing:
+            BrandColors.violet
+        case .appleHealth:
+            BrandColors.evergreen
+        case .unavailable:
+            BrandColors.gold
+        }
+    }
+
+    var showsUpdatedTime: Bool {
+        if case .appleHealth = self {
+            return true
+        }
+
+        return false
     }
 }
 

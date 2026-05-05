@@ -3,15 +3,18 @@ import Foundation
 final class DailyCoachService: CoachServicing {
     private let snapshotSyncService: CoachSnapshotSyncing
     private let remoteCoachService: CoachServicing?
+    private let isAICoachingEnabled: Bool
     private let calendar: Calendar
 
     init(
         snapshotSyncService: CoachSnapshotSyncing,
         remoteCoachService: CoachServicing? = nil,
+        isAICoachingEnabled: Bool = AppConfig.isAICoachingEnabled,
         calendar: Calendar = .current
     ) {
         self.snapshotSyncService = snapshotSyncService
         self.remoteCoachService = remoteCoachService
+        self.isAICoachingEnabled = isAICoachingEnabled
         self.calendar = calendar
     }
 
@@ -44,7 +47,7 @@ final class DailyCoachService: CoachServicing {
     }
 
     private func makeCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
-        guard let remoteCoachService else {
+        guard isAICoachingEnabled, let remoteCoachService else {
             return Self.makeFallbackGeneration(profile: profile, snapshot: snapshot)
         }
 

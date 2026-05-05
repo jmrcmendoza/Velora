@@ -6,7 +6,7 @@ final class AppState: ObservableObject {
     @Published var authenticatedUser: AuthenticatedUser?
     @Published var profile = UserProfile.empty
     @Published var healthSnapshot = HealthSnapshot.placeholder
-    @Published var healthSyncStatus = "Health sync ready"
+    @Published var healthDataState = HealthDataState.sample
     @Published var coachSyncStatus = "Daily coaching ready"
     @Published var coachCards = CoachCard.placeholderCards
 
@@ -29,17 +29,22 @@ final class AppState: ObservableObject {
 
     func refreshHealthSnapshot() async {
         do {
-            healthSyncStatus = "Connecting to Apple Health"
+            healthDataState = .refreshing
             try await healthService.requestAuthorization()
             healthSnapshot = try await healthService.fetchTodaySnapshot()
-            healthSyncStatus = "Health sync updated"
+            healthDataState = .appleHealth
         } catch {
-            healthSyncStatus = error.localizedDescription
+            healthDataState = .unavailable(error.localizedDescription)
         }
     }
 
     func refreshDailyCoach() async {
         guard authenticatedUser != nil else {
+            return
+        }
+
+        guard healthDataState.canGenerateCoach else {
+            coachSyncStatus = "Using sample cards"
             return
         }
 
@@ -52,5 +57,20 @@ final class AppState: ObservableObject {
         } catch {
             coachSyncStatus = error.localizedDescription
         }
+    }
+}
+
+enum HealthDataState: Equatable {
+    case sample
+    case refreshing
+    case appleHealth
+    case unavailable(String)
+
+    var canGenerateCoach: Bool {
+        if case .appleHealth = self {
+            return true
+        }
+
+        return false
     }
 }

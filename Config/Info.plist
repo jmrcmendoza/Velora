@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>AI_COACHING_ENABLED</key>
+	<string>$(AI_COACHING_ENABLED)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Velora</string>
 	<key>CFBundleExecutable</key>
