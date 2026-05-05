@@ -3,6 +3,7 @@
 Version: 1.0  
 Status: Approved working foundation  
 Date: 2026-04-10
+Palette update: 2026-05-05
 
 ## Brand Core
 
@@ -13,7 +14,7 @@ Date: 2026-04-10
 
 ## Positioning
 
-Velora is a premium wellness brand built for personal and family use. It should feel clear, trustworthy, and supportive, with intelligence that is present but never showy. The product helps people understand their daily health patterns and make better choices without sounding clinical, strict, or performative.
+Velora is a premium wellness brand built for personal and family use. It should feel clear, trustworthy, supportive, and quietly AI-native, with intelligence that is present but never showy. The product helps people understand their daily health patterns and make better choices without sounding clinical, strict, or performative.
 
 Velora is not a bodybuilding app, not a medical diagnostic tool, and not an aggressive habit tracker. It sits between health data and daily life, translating information into useful guidance people can actually follow.
 
@@ -58,6 +59,7 @@ The mark should feel soft, refined, and balanced. It should communicate calm mov
 ### Visual Style
 
 - Quiet premium wellness
+- Modern personal AI companion
 - Soft curves and minimal geometry
 - Elegant, modern, and easy to recognize at small sizes
 - Confident without feeling corporate or cold
@@ -70,6 +72,7 @@ The mark should feel soft, refined, and balanced. It should communicate calm mov
 - Robot heads
 - Chat bubbles
 - Loud gradients
+- Neon AI palettes
 - Aggressive fitness cues
 - Overly medical visuals
 
@@ -77,30 +80,35 @@ The mark should feel soft, refined, and balanced. It should communicate calm mov
 
 ### Core Palette
 
-- Deep evergreen: `#173C3A`
-- Sage: `#AFC6BC`
-- Warm ivory: `#F6F1E8`
-- Muted gold: `#C9A86A`
-- Charcoal: `#2E3433`
+- Deep plum: `#352447`
+- Soft violet: `#8B6FB3`
+- Lavender mist: `#DCD3EA`
+- Warm ivory: `#F7F3EE`
+- Muted gold: `#C8A86A`
+- Warm charcoal: `#2F2B35`
 
 ### Usage Roles
 
-- Primary brand color: `#173C3A`
+- Primary brand color: `#352447`
   - Use for logo, key headings, primary buttons, and anchor moments
-- Secondary color: `#AFC6BC`
+- Secondary color: `#DCD3EA`
   - Use for supporting surfaces, subtle UI fills, and secondary brand accents
-- Background base: `#F6F1E8`
+- Digital accent: `#8B6FB3`
+  - Use for AI-forward labels, tiny metadata, selected-state nuance, and subtle highlights
+- Background base: `#F7F3EE`
   - Use for app backgrounds, cards, and presentation materials where warmth matters
-- Premium accent: `#C9A86A`
+- Premium accent: `#C8A86A`
   - Use sparingly for highlights, premium moments, or icon accents
-- Primary text / contrast: `#2E3433`
+- Primary text / contrast: `#2F2B35`
   - Use for body text, high-legibility labels, and neutral contrast areas
 
 ### Color Behavior
 
 - Favor calm contrast over sharp contrast
+- Keep the purple system softened and warm, not neon or cyberpunk
 - Keep gold restrained so the brand feels premium, not ornate
-- Let evergreen and ivory carry most of the system
+- Let deep plum and warm ivory carry most of the system
+- Use lavender mist as an environmental surface color rather than a dominant brand flood
 
 ## Typography Direction
 
@@ -149,7 +157,7 @@ Velora should sound calm, intelligent, warm, and respectful. The product should 
 
 ### App Icon Brief
 
-Create a rounded-square app icon with an abstract flowing `V` centered on a clean field. Start with warm ivory or deep evergreen as the base, then use evergreen or ivory for the symbol with a very restrained muted-gold accent if needed. The icon should remain clean and legible at small size with no fine detail.
+Create a rounded-square app icon with an abstract flowing `V` centered on a clean field. Start with warm ivory or deep plum as the base, then use plum or ivory for the symbol with a very restrained muted-gold or soft-violet accent if needed. The icon should remain clean and legible at small size with no fine detail.
 
 ### Onboarding Headline
 

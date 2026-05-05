@@ -1,11 +1,30 @@
 import SwiftUI
 
 enum BrandColors {
-    static let evergreen = Color(red: 0.09, green: 0.24, blue: 0.23)
-    static let sage = Color(red: 0.69, green: 0.78, blue: 0.74)
-    static let ivory = Color(red: 0.96, green: 0.95, blue: 0.91)
-    static let gold = Color(red: 0.79, green: 0.66, blue: 0.42)
-    static let charcoal = Color(red: 0.18, green: 0.20, blue: 0.20)
+    static let evergreen = Color(red: 0.21, green: 0.14, blue: 0.28)
+    static let sage = Color(red: 0.86, green: 0.83, blue: 0.92)
+    static let ivory = Color(red: 0.97, green: 0.95, blue: 0.93)
+    static let softIvory = Color(red: 0.99, green: 0.97, blue: 0.96)
+    static let gold = Color(red: 0.78, green: 0.66, blue: 0.42)
+    static let charcoal = Color(red: 0.18, green: 0.17, blue: 0.21)
+    static let violet = Color(red: 0.55, green: 0.44, blue: 0.70)
+}
+
+struct BrandBackground: View {
+    var body: some View {
+        ZStack(alignment: .top) {
+            BrandColors.ivory
+            Rectangle()
+                .fill(BrandColors.sage.opacity(0.48))
+                .frame(height: 230)
+                .ignoresSafeArea(edges: .top)
+            Rectangle()
+                .fill(BrandColors.violet.opacity(0.10))
+                .frame(height: 74)
+                .offset(y: 176)
+        }
+        .ignoresSafeArea()
+    }
 }
 
 struct VeloraMark: View {
@@ -27,6 +46,7 @@ struct VeloraMark: View {
                 .offset(x: size * 0.22, y: -size * 0.18)
         }
         .frame(width: size, height: size)
+        .shadow(color: BrandColors.evergreen.opacity(0.18), radius: 14, y: 8)
     }
 }
 
@@ -52,13 +72,30 @@ private struct FlowingVShape: Shape {
 
 struct SectionPanel<Content: View>: View {
     var title: String
+    var subtitle: String?
     @ViewBuilder var content: Content
 
+    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content()
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(BrandColors.charcoal)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                }
+            }
+
             content
         }
         .panelStyle()
@@ -82,20 +119,75 @@ struct MetricRow: View {
     }
 }
 
-struct ActionButton: View {
+struct StatTile: View {
     var title: String
+    var value: String
     var systemImage: String
 
     var body: some View {
-        Button {} label: {
-            VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.title2)
+        VStack(alignment: .leading, spacing: 12) {
+            BrandIconBadge(systemImage: systemImage)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(value)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(title)
-                    .font(.callout.weight(.semibold))
-                    .multilineTextAlignment(.leading)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+        .padding(14)
+        .background(.white.opacity(0.9))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(BrandColors.sage.opacity(0.4), lineWidth: 1)
+        )
+    }
+}
+
+struct BrandIconBadge: View {
+    var systemImage: String
+    var foregroundColor: Color = BrandColors.evergreen
+    var backgroundColor: Color = BrandColors.sage.opacity(0.46)
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(foregroundColor)
+            .frame(width: 34, height: 34)
+            .background(backgroundColor)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct ActionButton: View {
+    var title: String
+    var systemImage: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        Button {} label: {
+            VStack(alignment: .leading, spacing: 14) {
+                BrandIconBadge(systemImage: systemImage, backgroundColor: BrandColors.ivory)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.callout.weight(.semibold))
+                        .multilineTextAlignment(.leading)
+
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                            .lineLimit(2)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
         }
         .buttonStyle(ActionButtonStyle())
     }
@@ -129,12 +221,13 @@ struct ActionButtonStyle: ButtonStyle {
 extension View {
     func panelStyle() -> some View {
         padding(18)
-            .background(.white.opacity(0.92))
+            .background(.white.opacity(0.94))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(BrandColors.sage.opacity(0.45), lineWidth: 1)
             )
+            .shadow(color: BrandColors.evergreen.opacity(0.07), radius: 18, y: 8)
     }
 }
 

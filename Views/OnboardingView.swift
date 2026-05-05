@@ -33,7 +33,7 @@ struct OnboardingView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 30)
             }
-            .background(BrandColors.ivory.ignoresSafeArea())
+            .background(BrandBackground())
         }
     }
 
@@ -48,7 +48,7 @@ struct OnboardingView: View {
                         .foregroundStyle(BrandColors.evergreen)
                     Text("AI Wellness Coach")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandColors.gold)
+                        .foregroundStyle(BrandColors.violet)
                 }
             }
 
@@ -90,7 +90,7 @@ struct OnboardingView: View {
     }
 
     private var accountSection: some View {
-        SectionPanel(title: authMode.accountTitle) {
+        SectionPanel(title: authMode.accountTitle, subtitle: authMode.accountSubtitle) {
             if authMode == .register {
                 TextField("Name", text: $displayName)
                     .textContentType(.name)
@@ -115,7 +115,10 @@ struct OnboardingView: View {
     }
 
     private var goalSection: some View {
-        SectionPanel(title: "What are you working toward?") {
+        SectionPanel(
+            title: "What are you working toward?",
+            subtitle: "This helps Velora shape coaching without turning wellness into a strict program."
+        ) {
             SingleChoiceQuestion(
                 selection: $targetBodyDirection,
                 options: TargetBodyDirection.allCases,
@@ -131,7 +134,10 @@ struct OnboardingView: View {
     }
 
     private var bodySection: some View {
-        SectionPanel(title: "Personal profile") {
+        SectionPanel(
+            title: "Personal profile",
+            subtitle: "Optional details improve meal and activity guidance."
+        ) {
             SingleChoiceQuestion(
                 title: "Age range",
                 selection: $ageRange,
@@ -154,7 +160,10 @@ struct OnboardingView: View {
     }
 
     private var routineSection: some View {
-        SectionPanel(title: "Daily rhythm") {
+        SectionPanel(
+            title: "Daily rhythm",
+            subtitle: "Choose the patterns closest to your usual life."
+        ) {
             SingleChoiceQuestion(
                 title: "Activity level",
                 selection: $activityLevel,
@@ -183,7 +192,10 @@ struct OnboardingView: View {
     }
 
     private var notesSection: some View {
-        SectionPanel(title: "Important notes") {
+        SectionPanel(
+            title: "Important notes",
+            subtitle: "Add injuries, schedule constraints, foods to avoid, or anything coaching should remember."
+        ) {
             TextEditor(text: $importantNotes)
                 .frame(minHeight: 96)
                 .padding(10)
@@ -197,7 +209,7 @@ struct OnboardingView: View {
     }
 
     private var reviewSection: some View {
-        SectionPanel(title: "Review") {
+        SectionPanel(title: "Review", subtitle: "A quick check before Velora saves your profile.") {
             MetricRow(label: "Name", value: displayName.isEmpty ? "Friend" : displayName)
             MetricRow(label: "Goal", value: targetBodyDirection.rawValue)
             MetricRow(label: "Age", value: ageRange.rawValue)
@@ -502,6 +514,15 @@ private enum AuthMode: String, CaseIterable, Identifiable {
         }
     }
 
+    var accountSubtitle: String {
+        switch self {
+        case .register:
+            "Start with a private account, then tune Velora around your goals."
+        case .signIn:
+            "Use the account connected to your wellness profile."
+        }
+    }
+
     var buttonTitle: String {
         switch self {
         case .register:
@@ -630,7 +651,7 @@ private struct ChoiceButton: View {
                 .padding(.horizontal, 10)
         }
         .foregroundStyle(isSelected ? .white : BrandColors.evergreen)
-        .background(isSelected ? BrandColors.evergreen : BrandColors.ivory.opacity(0.55))
+        .background(isSelected ? BrandColors.evergreen : BrandColors.sage.opacity(0.22))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
