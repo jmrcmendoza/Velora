@@ -11,22 +11,27 @@ final class AppState: ObservableObject {
     @Published var coachCards = CoachCard.placeholderCards
     @Published var mealRecords: [MealRecord] = []
     @Published var mealSyncStatus = "Meals ready"
+    @Published var latestCheckIn: CheckIn?
+    @Published var checkInSyncStatus = "Check-In ready"
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
     private let mealEstimatingFactory: () throws -> MealEstimating
+    private let checkInSyncFactory: () throws -> CheckInSyncing
 
     init(
         healthService: HealthServicing = HealthKitService(),
         coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() },
         mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
-        mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() }
+        mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
+        checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
         self.mealRecordSyncFactory = mealRecordSyncFactory
         self.mealEstimatingFactory = mealEstimatingFactory
+        self.checkInSyncFactory = checkInSyncFactory
     }
 
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
@@ -115,6 +120,28 @@ final class AppState: ObservableObject {
 
     var hasSavedMealsToday: Bool {
         !mealRecords.isEmpty
+    }
+
+    func refreshLatestCheckIn() async {
+        guard let authenticatedUser else {
+            return
+        }
+
+        do {
+            checkInSyncStatus = "Loading Check-In"
+            let checkInSync = try checkInSyncFactory()
+            latestCheckIn = try await checkInSync.fetchLatestCheckIn(for: authenticatedUser.id)
+            checkInSyncStatus = latestCheckIn == nil ? "No Check-In yet" : "Check-In updated"
+        } catch {
+            checkInSyncStatus = error.localizedDescription
+        }
+    }
+
+    func saveCheckIn(_ checkIn: CheckIn) async throws {
+        let checkInSync = try checkInSyncFactory()
+        try await checkInSync.saveCheckIn(checkIn)
+        latestCheckIn = checkIn
+        checkInSyncStatus = "Check-In saved"
     }
 
     func refreshDailyCoach() async {

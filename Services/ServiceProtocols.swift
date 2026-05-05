@@ -32,6 +32,11 @@ protocol MealRecordSyncing {
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws
 }
 
+protocol CheckInSyncing {
+    func fetchLatestCheckIn(for userId: UUID) async throws -> CheckIn?
+    func saveCheckIn(_ checkIn: CheckIn) async throws
+}
+
 @MainActor
 protocol HealthServicing {
     func requestAuthorization() async throws

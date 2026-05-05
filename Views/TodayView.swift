@@ -6,6 +6,7 @@ struct TodayView: View {
     @State private var selectedAction: TodayQuickAction = .scanMeal
     @State private var isActionCarouselCompact = false
     @State private var previewAction: TodayQuickAction?
+    @State private var isShowingCheckIn = false
 
     var body: some View {
         NavigationStack {
@@ -14,6 +15,7 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         header
                         healthSummary
+                        latestCheckIn
                         mealsToday
                         coachCards
                     }
@@ -47,6 +49,7 @@ struct TodayView: View {
             .task {
                 await appState.refreshHealthSnapshot()
                 await appState.refreshMeals()
+                await appState.refreshLatestCheckIn()
                 await appState.refreshDailyCoach()
             }
             .sheet(isPresented: $isShowingMealReview) {
@@ -56,17 +59,43 @@ struct TodayView: View {
             .sheet(item: $previewAction) { action in
                 QuickActionPreviewView(action: action)
             }
+            .sheet(isPresented: $isShowingCheckIn) {
+                CheckInView()
+                    .environmentObject(appState)
+            }
             .toolbar {
                 Button {
                     Task {
                         await appState.refreshHealthSnapshot()
                         await appState.refreshMeals()
+                        await appState.refreshLatestCheckIn()
                         await appState.refreshDailyCoach()
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .foregroundStyle(BrandColors.evergreen)
                 }
+            }
+        }
+    }
+
+    private var latestCheckIn: some View {
+        SectionPanel(title: "Latest Check-In", subtitle: appState.checkInSyncStatus) {
+            if let checkIn = appState.latestCheckIn {
+                MetricRow(label: "Today feels like", value: checkIn.summaryText)
+                if !checkIn.notes.isEmpty {
+                    Text(checkIn.notes)
+                        .font(.subheadline)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("Add a quick Check-In so coaching can understand your energy, hunger, stress, soreness, and available time.")
+                    .font(.subheadline)
+                    .lineSpacing(2)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -207,7 +236,9 @@ struct TodayView: View {
         switch selectedAction {
         case .scanMeal:
             isShowingMealReview = true
-        case .dietCoach, .workoutCoach, .checkIn:
+        case .checkIn:
+            isShowingCheckIn = true
+        case .dietCoach, .workoutCoach:
             previewAction = selectedAction
         }
     }
