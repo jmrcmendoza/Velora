@@ -28,6 +28,10 @@
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Velora reads selected Apple Health data to summarize your daily activity, sleep, and nutrition for wellness coaching.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Velora uses the camera so you can capture meal photos for nutrition review.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Velora lets you choose meal photos from your library for nutrition review.</string>
 	<key>SUPABASE_PUBLISHABLE_KEY</key>
 	<string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 	<key>SUPABASE_URL</key>

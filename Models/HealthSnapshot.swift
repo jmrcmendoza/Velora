@@ -25,5 +25,6 @@ struct DietaryTotals: Codable, Equatable {
     var proteinG: Double
     var carbsG: Double
     var fatG: Double
-}
 
+    static let zero = DietaryTotals(caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0)
+}

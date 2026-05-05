@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TodayView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var isShowingMealReview = false
 
     var body: some View {
         NavigationStack {
@@ -20,12 +21,18 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 await appState.refreshHealthSnapshot()
+                await appState.refreshMeals()
                 await appState.refreshDailyCoach()
+            }
+            .sheet(isPresented: $isShowingMealReview) {
+                MealCaptureFlowView()
+                    .environmentObject(appState)
             }
             .toolbar {
                 Button {
                     Task {
                         await appState.refreshHealthSnapshot()
+                        await appState.refreshMeals()
                         await appState.refreshDailyCoach()
                     }
                 } label: {
@@ -73,7 +80,9 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("Quick actions")
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                ActionButton(title: "Scan Meal", systemImage: "camera.fill", subtitle: "Estimate and review")
+                ActionButton(title: "Scan Meal", systemImage: "camera.fill", subtitle: "Estimate and review") {
+                    isShowingMealReview = true
+                }
                 ActionButton(title: "Diet Coach", systemImage: "fork.knife", subtitle: "Food guidance")
                 ActionButton(title: "Workout Coach", systemImage: "figure.strengthtraining.traditional", subtitle: "Movement ideas")
                 ActionButton(title: "Check-In", systemImage: "slider.horizontal.3", subtitle: "Add context")
@@ -83,6 +92,7 @@ struct TodayView: View {
 
     private var healthSummary: some View {
         let snapshot = appState.healthSnapshot
+        let mealTotals = appState.todayMealTotals
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
@@ -112,11 +122,23 @@ struct TodayView: View {
                 )
             }
 
-            SectionPanel(title: "Meals today", subtitle: appState.healthDataState.mealSubtitle) {
-                MetricRow(label: "Calories", value: "\(Int(snapshot.dietaryTotals.caloriesKcal)) kcal")
-                MetricRow(label: "Protein", value: "\(Int(snapshot.dietaryTotals.proteinG)) g")
-                MetricRow(label: "Carbs", value: "\(Int(snapshot.dietaryTotals.carbsG)) g")
-                MetricRow(label: "Fat", value: "\(Int(snapshot.dietaryTotals.fatG)) g")
+            SectionPanel(title: "Meals today", subtitle: appState.mealSubtitle) {
+                MetricRow(label: "Calories", value: "\(Int(mealTotals.caloriesKcal)) kcal")
+                MetricRow(label: "Protein", value: "\(Int(mealTotals.proteinG)) g")
+                MetricRow(label: "Carbs", value: "\(Int(mealTotals.carbsG)) g")
+                MetricRow(label: "Fat", value: "\(Int(mealTotals.fatG)) g")
+
+                if appState.hasSavedMealsToday {
+                    Divider()
+                        .overlay(BrandColors.sage.opacity(0.45))
+
+                    ForEach(appState.mealRecords.prefix(3)) { meal in
+                        MetricRow(
+                            label: meal.finalUserEditedValues.mealName,
+                            value: "\(Int(meal.finalUserEditedValues.caloriesKcal)) kcal"
+                        )
+                    }
+                }
             }
         }
     }
@@ -162,6 +184,16 @@ struct TodayView: View {
         Text(title)
             .font(.headline.weight(.semibold))
             .foregroundStyle(BrandColors.charcoal)
+    }
+}
+
+private extension AppState {
+    var mealSubtitle: String {
+        if hasSavedMealsToday {
+            return "Saved meals for today. \(mealSyncStatus)"
+        }
+
+        return healthDataState.mealSubtitle
     }
 }
 

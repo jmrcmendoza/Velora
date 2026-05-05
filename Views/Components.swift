@@ -169,9 +169,10 @@ struct ActionButton: View {
     var title: String
     var systemImage: String
     var subtitle: String? = nil
+    var action: () -> Void = {}
 
     var body: some View {
-        Button {} label: {
+        Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
                 BrandIconBadge(systemImage: systemImage, backgroundColor: BrandColors.ivory)
                 VStack(alignment: .leading, spacing: 3) {

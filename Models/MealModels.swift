@@ -27,3 +27,17 @@ enum HealthKitWriteStatus: String, Codable {
     case failed
 }
 
+extension Collection where Element == MealRecord {
+    var dietaryTotals: DietaryTotals {
+        reduce(DietaryTotals.zero) { totals, meal in
+            let values = meal.finalUserEditedValues
+
+            return DietaryTotals(
+                caloriesKcal: totals.caloriesKcal + values.caloriesKcal,
+                proteinG: totals.proteinG + values.proteinG,
+                carbsG: totals.carbsG + values.carbsG,
+                fatG: totals.fatG + values.fatG
+            )
+        }
+    }
+}

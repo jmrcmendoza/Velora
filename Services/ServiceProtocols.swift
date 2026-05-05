@@ -27,6 +27,11 @@ protocol CoachSnapshotSyncing {
     func saveSnapshot(_ snapshot: CoachSnapshot) async throws
 }
 
+protocol MealRecordSyncing {
+    func fetchMeals(for userId: UUID, on date: Date) async throws -> [MealRecord]
+    func saveMeal(_ meal: MealRecord, for userId: UUID) async throws
+}
+
 @MainActor
 protocol HealthServicing {
     func requestAuthorization() async throws
