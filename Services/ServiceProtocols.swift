@@ -10,10 +10,12 @@ protocol AuthServicing {
 
 protocol ProfileSyncing {
     func upsertProfile(_ profile: UserProfile) async throws
+    func fetchProfile(for userId: UUID) async throws -> UserProfile?
 }
 
 protocol ImportantNotesSyncing {
     func replaceActiveNotes(_ notes: [String], for userId: UUID) async throws
+    func fetchActiveNotes(for userId: UUID) async throws -> [String]
 }
 
 protocol AIContextSyncing {

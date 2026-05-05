@@ -20,6 +20,7 @@ struct OnboardingView: View {
     @State private var importantNotes = ""
     @State private var isAuthenticating = false
     @State private var authMessage: String?
+    @State private var pendingProfileUser: AuthenticatedUser?
 
     var body: some View {
         NavigationStack {
@@ -387,11 +388,15 @@ struct OnboardingView: View {
             let aiContextSyncService = AIContextSyncService(supabaseService: supabaseService)
             let user: AuthenticatedUser
 
-            switch authMode {
-            case .register:
-                user = try await authService.register(email: email, password: password)
-            case .signIn:
-                user = try await authService.signIn(email: email, password: password)
+            if let pendingProfileUser {
+                user = pendingProfileUser
+            } else {
+                switch authMode {
+                case .register:
+                    user = try await authService.register(email: email, password: password)
+                case .signIn:
+                    user = try await authService.signIn(email: email, password: password)
+                }
             }
 
             guard !user.requiresEmailConfirmation else {
@@ -399,13 +404,23 @@ struct OnboardingView: View {
                 return
             }
 
-            guard authMode == .register else {
-                appState.completeOnboarding(with: signedInPlaceholderProfile(for: user), user: user)
+            if authMode == .signIn {
+                guard var profile = try await profileSyncService.fetchProfile(for: user.id) else {
+                    pendingProfileUser = user
+                    displayName = displayName.isEmpty ? "Friend" : displayName
+                    authMode = .register
+                    currentStep = .goal
+                    authMessage = "Finish your Velora profile to continue."
+                    return
+                }
+
+                profile.importantNotes = try await importantNotesSyncService.fetchActiveNotes(for: user.id)
+                appState.completeOnboarding(with: profile, user: user)
                 return
             }
 
             let profile = UserProfile(
-                id: user.id,
+                id: pendingProfileUser?.id ?? user.id,
                 displayName: displayName.isEmpty ? "Friend" : displayName,
                 ageRange: ageRange,
                 sex: sex,
@@ -425,31 +440,13 @@ struct OnboardingView: View {
             )
 
             try await profileSyncService.upsertProfile(profile)
-            try await importantNotesSyncService.replaceActiveNotes(profile.importantNotes, for: user.id)
+            try await importantNotesSyncService.replaceActiveNotes(profile.importantNotes, for: profile.id)
             try await aiContextSyncService.upsertContext(for: profile)
-            appState.completeOnboarding(with: profile, user: user)
+            appState.completeOnboarding(with: profile, user: pendingProfileUser ?? user)
+            pendingProfileUser = nil
         } catch {
             authMessage = error.localizedDescription
         }
-    }
-
-    private func signedInPlaceholderProfile(for user: AuthenticatedUser) -> UserProfile {
-        UserProfile(
-            id: user.id,
-            displayName: "Friend",
-            ageRange: nil,
-            sex: nil,
-            heightCm: nil,
-            currentWeightKg: nil,
-            targetBodyDirection: .maintain,
-            activityLevel: .moderate,
-            dietaryPreferences: [],
-            dietaryRestrictions: [],
-            typicalMealSchedule: "",
-            coachingTone: .calm,
-            importantNotes: [],
-            updatedAt: .now
-        )
     }
 
     private func formattedNumber(_ value: Double) -> String {

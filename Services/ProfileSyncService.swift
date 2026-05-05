@@ -20,9 +20,21 @@ final class ProfileSyncService: ProfileSyncing {
             .upsert(row, onConflict: "id")
             .execute()
     }
+
+    func fetchProfile(for userId: UUID) async throws -> UserProfile? {
+        let rows: [ProfileRow] = try await client
+            .from("profiles")
+            .select()
+            .eq("id", value: userId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        return rows.first?.profile
+    }
 }
 
-private struct ProfileRow: Encodable {
+private struct ProfileRow: Codable {
     var id: UUID
     var displayName: String
     var ageRange: String?
@@ -35,7 +47,8 @@ private struct ProfileRow: Encodable {
     var dietaryRestrictions: [String]
     var typicalMealSchedule: String
     var coachingTone: String
-    var onboardingCompletedAt: Date
+    var onboardingCompletedAt: Date?
+    var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -51,6 +64,7 @@ private struct ProfileRow: Encodable {
         case typicalMealSchedule = "typical_meal_schedule"
         case coachingTone = "coaching_tone"
         case onboardingCompletedAt = "onboarding_completed_at"
+        case updatedAt = "updated_at"
     }
 
     init(profile: UserProfile) {
@@ -67,6 +81,111 @@ private struct ProfileRow: Encodable {
         typicalMealSchedule = profile.typicalMealSchedule
         coachingTone = profile.coachingTone.databaseValue
         onboardingCompletedAt = .now
+        updatedAt = nil
+    }
+
+    var profile: UserProfile {
+        UserProfile(
+            id: id,
+            displayName: displayName,
+            ageRange: ageRange.flatMap(AgeRange.init(databaseValue:)),
+            sex: sex.flatMap(BiologicalSex.init(databaseValue:)),
+            heightCm: heightCm,
+            currentWeightKg: currentWeightKg,
+            targetBodyDirection: TargetBodyDirection(databaseValue: targetBodyDirection) ?? .maintain,
+            activityLevel: ActivityLevel(databaseValue: activityLevel) ?? .moderate,
+            dietaryPreferences: dietaryPreferences,
+            dietaryRestrictions: dietaryRestrictions,
+            typicalMealSchedule: typicalMealSchedule,
+            coachingTone: CoachingTone(databaseValue: coachingTone) ?? .calm,
+            importantNotes: [],
+            updatedAt: updatedAt ?? onboardingCompletedAt ?? .now
+        )
+    }
+}
+
+private extension AgeRange {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "under_18":
+            self = .under18
+        case "18_24":
+            self = .eighteenTo24
+        case "25_34":
+            self = .twentyFiveTo34
+        case "35_44":
+            self = .thirtyFiveTo44
+        case "45_54":
+            self = .fortyFiveTo54
+        case "55_plus":
+            self = .fiftyFivePlus
+        default:
+            return nil
+        }
+    }
+}
+
+private extension BiologicalSex {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "female":
+            self = .female
+        case "male":
+            self = .male
+        case "prefer_not_to_say":
+            self = .preferNotToSay
+        default:
+            return nil
+        }
+    }
+}
+
+private extension TargetBodyDirection {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "leaner":
+            self = .leaner
+        case "build_muscle":
+            self = .buildMuscle
+        case "maintain_current_body":
+            self = .maintain
+        case "fitness_performance":
+            self = .performance
+        default:
+            return nil
+        }
+    }
+}
+
+private extension ActivityLevel {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "light":
+            self = .light
+        case "moderate":
+            self = .moderate
+        case "active":
+            self = .active
+        case "very_active":
+            self = .veryActive
+        default:
+            return nil
+        }
+    }
+}
+
+private extension CoachingTone {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "calm":
+            self = .calm
+        case "direct":
+            self = .direct
+        case "encouraging":
+            self = .encouraging
+        default:
+            return nil
+        }
     }
 }
 
@@ -144,4 +263,3 @@ private extension CoachingTone {
         }
     }
 }
-
