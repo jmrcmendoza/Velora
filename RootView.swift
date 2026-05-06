@@ -5,13 +5,21 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if appState.hasCompletedOnboarding {
+            if appState.isRestoringSession {
+                ProgressView()
+                    .tint(BrandColors.violet)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(BrandBackground())
+            } else if appState.hasCompletedOnboarding {
                 TodayView()
             } else {
                 OnboardingView()
             }
         }
         .preferredColorScheme(.light)
+        .task {
+            await appState.restoreSessionIfAvailable()
+        }
     }
 }
 
@@ -19,4 +27,3 @@ struct RootView: View {
     RootView()
         .environmentObject(AppState())
 }
-

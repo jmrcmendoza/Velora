@@ -212,6 +212,17 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+struct SecondaryCapsuleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(BrandColors.evergreen)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(configuration.isPressed ? BrandColors.sage.opacity(0.72) : BrandColors.sage.opacity(0.44))
+            .clipShape(Capsule())
+    }
+}
+
 struct ActionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

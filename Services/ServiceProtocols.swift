@@ -3,6 +3,7 @@ import Foundation
 protocol AuthServicing {
     var currentUser: AuthenticatedUser? { get }
 
+    func restoreSessionUser() async -> AuthenticatedUser?
     func signIn(email: String, password: String) async throws -> AuthenticatedUser
     func register(email: String, password: String) async throws -> AuthenticatedUser
     func signOut() async throws

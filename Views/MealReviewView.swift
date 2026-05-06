@@ -74,6 +74,7 @@ struct MealReviewView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isEstimating = false
+    @State private var isShowingHealthWritebackConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -94,13 +95,7 @@ struct MealReviewView: View {
                     }
 
                     Button {
-                        Task {
-                            if estimate == nil {
-                                await estimateMeal()
-                            } else {
-                                await saveMeal()
-                            }
-                        }
+                        handlePrimaryAction()
                     } label: {
                         HStack {
                             Spacer()
@@ -139,6 +134,23 @@ struct MealReviewView: View {
             }
             .onAppear {
                 shouldWriteToAppleHealth = !(appState.userSettings?.writebackConfirmationRequired ?? true)
+            }
+            .confirmationDialog(
+                "Write reviewed nutrition to Apple Health?",
+                isPresented: $isShowingHealthWritebackConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Save and Write to Apple Health") {
+                    Task { await saveMeal(writeToAppleHealth: true) }
+                }
+
+                Button("Save Meal Only") {
+                    Task { await saveMeal(writeToAppleHealth: false) }
+                }
+
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Velora will save your reviewed calories, protein, carbs, and fat as Apple Health nutrition samples.")
             }
         }
     }
@@ -234,23 +246,34 @@ struct MealReviewView: View {
             return "Settings allow automatic writeback, but you can still turn it off for this meal."
         }
 
-        return "Velora will only write the reviewed nutrition after you turn this on."
+        return "Velora will ask before writing reviewed nutrition to Apple Health."
+    }
+
+    private func handlePrimaryAction() {
+        if estimate == nil {
+            Task { await estimateMeal() }
+            return
+        }
+
+        if shouldWriteToAppleHealth && (appState.userSettings?.writebackConfirmationRequired ?? true) {
+            isShowingHealthWritebackConfirmation = true
+            return
+        }
+
+        Task { await saveMeal() }
     }
 
     private func estimateMeal() async {
         errorMessage = nil
 
         let details = mealDetails.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !details.isEmpty else {
-            errorMessage = "Add a few meal details before estimating."
-            return
-        }
+        let estimationDetails = details.isEmpty ? "No extra meal details provided." : details
 
         isEstimating = true
         defer { isEstimating = false }
 
         do {
-            let estimate = try await appState.estimateReviewedMeal(imageData: imageData, details: details)
+            let estimate = try await appState.estimateReviewedMeal(imageData: imageData, details: estimationDetails)
             self.estimate = estimate
             applyEstimateToForm(estimate)
         } catch {
@@ -258,7 +281,7 @@ struct MealReviewView: View {
         }
     }
 
-    private func saveMeal() async {
+    private func saveMeal(writeToAppleHealth: Bool? = nil) async {
         errorMessage = nil
 
         guard let estimate else {
@@ -279,7 +302,7 @@ struct MealReviewView: View {
                 imageData: imageData,
                 estimate: estimate,
                 reviewedValues: reviewedValues,
-                writeToAppleHealth: shouldWriteToAppleHealth
+                writeToAppleHealth: writeToAppleHealth ?? shouldWriteToAppleHealth
             )
             onFinished()
         } catch {
@@ -297,8 +320,14 @@ struct MealReviewView: View {
             return nil
         }
 
+        guard calories >= 0, protein >= 0, carbs >= 0, fat >= 0 else {
+            return nil
+        }
+
+        let mealName = reviewedMealName.trimmingCharacters(in: .whitespacesAndNewlines)
+
         return MealEstimateResult(
-            mealName: reviewedMealName.trimmingCharacters(in: .whitespacesAndNewlines),
+            mealName: mealName.isEmpty ? "Meal" : mealName,
             servingsText: reviewedServings.trimmingCharacters(in: .whitespacesAndNewlines),
             caloriesKcal: calories,
             proteinG: protein,

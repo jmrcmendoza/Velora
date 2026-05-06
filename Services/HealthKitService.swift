@@ -147,6 +147,11 @@ final class HealthKitService: HealthServicing {
             }
         }
 
+        let hasWriteAccess = shareTypes.allSatisfy { healthStore.authorizationStatus(for: $0) == .sharingAuthorized }
+        guard hasWriteAccess else {
+            throw HealthKitServiceError.writeAuthorizationDenied
+        }
+
         let samples = try nutritionSamples(for: values, at: date)
         guard !samples.isEmpty else {
             return []

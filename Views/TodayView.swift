@@ -863,6 +863,28 @@ private extension HealthDataState {
             "Apple Health unavailable"
         }
     }
+
+    var settingsDetailText: String {
+        switch self {
+        case .sample:
+            "Connect Apple Health to use your real steps, active energy, exercise, sleep, workouts, and nutrition data."
+        case .refreshing:
+            "Velora is checking your latest Health data."
+        case .appleHealth:
+            "Health data is connected. Meal nutrition is only written back when your writeback setting and meal review choice allow it."
+        case .unavailable(let message):
+            message
+        }
+    }
+
+    var canRequestConnection: Bool {
+        switch self {
+        case .sample, .unavailable:
+            true
+        case .refreshing, .appleHealth:
+            false
+        }
+    }
 }
 
 #Preview {
@@ -959,10 +981,29 @@ struct SettingsView: View {
 
     private var appleHealthStatus: some View {
         SectionPanel(title: "Apple Health") {
-            Label(appState.healthDataState.settingsStatusText, systemImage: appState.healthDataState.systemImage)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(appState.healthDataState.heroTint)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) {
+                Label(appState.healthDataState.settingsStatusText, systemImage: appState.healthDataState.systemImage)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(appState.healthDataState.heroTint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(appState.healthDataState.settingsDetailText)
+                    .font(.footnote)
+                    .lineSpacing(2)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if appState.healthDataState.canRequestConnection {
+                    Button {
+                        Task { await appState.refreshHealthSnapshot() }
+                    } label: {
+                        Label("Connect Apple Health", systemImage: "heart.text.square")
+                            .font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryCapsuleButtonStyle())
+                }
+            }
         }
     }
 

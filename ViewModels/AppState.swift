@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 final class AppState: ObservableObject {
     @Published var hasCompletedOnboarding = false
+    @Published var isRestoringSession = true
     @Published var authenticatedUser: AuthenticatedUser?
     @Published var profile = UserProfile.empty
     @Published var healthSnapshot = HealthSnapshot.placeholder
@@ -29,6 +30,7 @@ final class AppState: ObservableObject {
     private let mealEstimatingFactory: () throws -> MealEstimating
     private let userSettingsSyncFactory: () throws -> UserSettingsSyncing
     private let authServiceFactory: () throws -> AuthServicing
+    private let importantNotesSyncFactory: () throws -> ImportantNotesSyncing
     private let checkInSyncFactory: () throws -> CheckInSyncing
     private let coachingResultFactory: () throws -> CoachingResultGenerating
 
@@ -41,6 +43,7 @@ final class AppState: ObservableObject {
         mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
         userSettingsSyncFactory: @escaping () throws -> UserSettingsSyncing = { try UserSettingsSyncService() },
         authServiceFactory: @escaping () throws -> AuthServicing = { try AuthService() },
+        importantNotesSyncFactory: @escaping () throws -> ImportantNotesSyncing = { try ImportantNotesSyncService() },
         checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() },
         coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() }
     ) {
@@ -52,8 +55,34 @@ final class AppState: ObservableObject {
         self.mealEstimatingFactory = mealEstimatingFactory
         self.userSettingsSyncFactory = userSettingsSyncFactory
         self.authServiceFactory = authServiceFactory
+        self.importantNotesSyncFactory = importantNotesSyncFactory
         self.checkInSyncFactory = checkInSyncFactory
         self.coachingResultFactory = coachingResultFactory
+    }
+
+    func restoreSessionIfAvailable() async {
+        defer {
+            isRestoringSession = false
+        }
+
+        do {
+            let authService = try authServiceFactory()
+            guard let user = await authService.restoreSessionUser() else {
+                return
+            }
+
+            let profileSync = try profileSyncFactory()
+            guard var restoredProfile = try await profileSync.fetchProfile(for: user.id) else {
+                return
+            }
+
+            let importantNotesSync = try importantNotesSyncFactory()
+            restoredProfile.importantNotes = try await importantNotesSync.fetchActiveNotes(for: user.id)
+            completeOnboarding(with: restoredProfile, user: user)
+            await refreshSettings()
+        } catch {
+            settingsSyncStatus = error.localizedDescription
+        }
     }
 
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
@@ -186,7 +215,7 @@ final class AppState: ObservableObject {
                     meal.healthKitSampleIds = sampleIds
                 } catch {
                     meal.healthKitWriteStatus = .failed
-                    mealSyncStatus = "Meal saved, but Apple Health writeback needs attention"
+                    mealSyncStatus = "Meal saved. \(error.localizedDescription)"
                 }
             }
         }
@@ -371,6 +400,7 @@ final class AppState: ObservableObject {
         }
 
         hasCompletedOnboarding = false
+        isRestoringSession = false
         authenticatedUser = nil
         profile = .empty
         userSettings = nil

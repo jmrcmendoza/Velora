@@ -22,6 +22,19 @@ final class AuthService: AuthServicing {
         try self.init(supabaseService: SupabaseService())
     }
 
+    func restoreSessionUser() async -> AuthenticatedUser? {
+        do {
+            let session = try await client.auth.session
+            return AuthenticatedUser(
+                id: session.user.id,
+                email: session.user.email,
+                requiresEmailConfirmation: false
+            )
+        } catch {
+            return nil
+        }
+    }
+
     func signIn(email: String, password: String) async throws -> AuthenticatedUser {
         let session = try await client.auth.signIn(
             email: normalizedEmail(email),
@@ -56,4 +69,3 @@ final class AuthService: AuthServicing {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
-
