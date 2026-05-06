@@ -6,23 +6,24 @@ enum BrandColors {
     static let ivory = Color(red: 0.97, green: 0.95, blue: 0.93)
     static let softIvory = Color(red: 0.99, green: 0.97, blue: 0.96)
     static let gold = Color(red: 0.78, green: 0.66, blue: 0.42)
+    static let peach = Color(red: 1.0, green: 0.91, blue: 0.82)
+    static let orange = Color(red: 0.83, green: 0.34, blue: 0.02)
     static let charcoal = Color(red: 0.18, green: 0.17, blue: 0.21)
     static let violet = Color(red: 0.55, green: 0.44, blue: 0.70)
 }
 
 struct BrandBackground: View {
     var body: some View {
-        ZStack(alignment: .top) {
-            BrandColors.ivory
-            Rectangle()
-                .fill(BrandColors.sage.opacity(0.48))
-                .frame(height: 230)
-                .ignoresSafeArea(edges: .top)
-            Rectangle()
-                .fill(BrandColors.violet.opacity(0.10))
-                .frame(height: 74)
-                .offset(y: 176)
-        }
+        LinearGradient(
+            colors: [
+                .white,
+                Color(red: 0.97, green: 0.95, blue: 1.0),
+                BrandColors.sage.opacity(0.34),
+                .white
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
         .ignoresSafeArea()
     }
 }
@@ -32,8 +33,14 @@ struct VeloraMark: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(BrandColors.evergreen)
+            RoundedRectangle(cornerRadius: size * 0.18)
+                .fill(
+                    LinearGradient(
+                        colors: [BrandColors.violet, BrandColors.evergreen],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
             FlowingVShape()
                 .stroke(
                     BrandColors.ivory,
@@ -161,7 +168,7 @@ struct BrandIconBadge: View {
             .foregroundStyle(foregroundColor)
             .frame(width: 34, height: 34)
             .background(backgroundColor)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(Circle())
     }
 }
 
@@ -223,12 +230,12 @@ extension View {
     func panelStyle() -> some View {
         padding(18)
             .background(.white.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(BrandColors.sage.opacity(0.45), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(.white.opacity(0.7), lineWidth: 1)
             )
-            .shadow(color: BrandColors.evergreen.opacity(0.07), radius: 18, y: 8)
+            .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 24, y: 12)
     }
 }
 

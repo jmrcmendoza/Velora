@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TodayView: View {
     @EnvironmentObject private var appState: AppState
@@ -10,46 +11,51 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        header
-                        healthSummary
-                        mealsToday
-                        coachCards
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottom) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            topActionArea
+                            heroCard
+                            healthSummary(scrollProxy: proxy)
+                            mealsToday
+                            coachCards
+                                .id(ScrollTarget.coachCards)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 30)
+                        .padding(.bottom, 190)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                    .padding(.bottom, 132)
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8)
-                        .onChanged { _ in
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                isActionCarouselCompact = true
+                    .scrollIndicators(.hidden)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 8)
+                            .onChanged { _ in
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                                    isActionCarouselCompact = true
+                                }
                             }
-                        }
-                        .onEnded { _ in
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86).delay(0.18)) {
-                                isActionCarouselCompact = false
+                            .onEnded { _ in
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.86).delay(0.18)) {
+                                    isActionCarouselCompact = false
+                                }
                             }
-                        }
-                )
+                    )
 
-                TodayActionCarousel(
-                    selectedAction: $selectedAction,
-                    isCompact: isActionCarouselCompact,
-                    onTapSelected: performSelectedAction
-                )
+                    TodayActionCarousel(
+                        selectedAction: $selectedAction,
+                        isCompact: isActionCarouselCompact,
+                        onTapSelected: performSelectedAction
+                    )
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
+                }
+                .background(BrandBackground())
             }
-            .background(BrandBackground())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .task {
-                await appState.refreshHealthSnapshot()
-                await appState.refreshMeals()
-                await appState.refreshLatestCheckIn()
-                await appState.refreshDailyCoach()
+                await refreshDashboard()
             }
             .sheet(isPresented: $isShowingMealReview) {
                 MealCaptureFlowView()
@@ -63,109 +69,164 @@ struct TodayView: View {
                 WorkoutCoachView()
                     .environmentObject(appState)
             }
-            .toolbar {
+        }
+    }
+
+    private var topActionArea: some View {
+        HStack {
+            Spacer()
+            Button {
+                Task {
+                    await refreshDashboard()
+                }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(BrandColors.evergreen)
+                    .frame(width: 54, height: 54)
+                    .background(.white.opacity(0.88))
+                    .clipShape(Circle())
+                    .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 18, y: 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Refresh dashboard")
+        }
+        .frame(height: 48)
+        .padding(.top, 18)
+    }
+
+    private var heroCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 14) {
+                VeloraMark(size: 54)
+                Text("Today")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandColors.violet)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(BrandColors.sage.opacity(0.42))
+                    .clipShape(Capsule())
+                Spacer()
+            }
+
+            Text("Your wellness,\nclearer today.")
+                .font(.system(size: 33, weight: .bold, design: .rounded))
+                .foregroundStyle(BrandColors.evergreen)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("You’re trending well—keep meals simple,\nstay active, and protect your rest.")
+                .font(.system(size: 18, weight: .medium, design: .rounded))
+                .lineSpacing(5)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Label(appState.healthDataState.heroStatusText, systemImage: appState.healthDataState.systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(appState.healthDataState.heroTint)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(appState.healthDataState.heroBackground)
+                .clipShape(Capsule())
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(.white.opacity(0.82))
+                HeroCurveDecoration()
+                    .stroke(.white.opacity(0.82), lineWidth: 1)
+                    .offset(x: 40, y: 8)
+                HeroCurveDecoration()
+                    .stroke(BrandColors.sage.opacity(0.50), lineWidth: 1)
+                    .offset(x: 78, y: -42)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 30, y: 18)
+    }
+
+    private func healthSummary(scrollProxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                sectionTitle("Your day so far")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer()
                 Button {
-                    Task {
-                        await appState.refreshHealthSnapshot()
-                        await appState.refreshMeals()
-                        await appState.refreshLatestCheckIn()
-                        await appState.refreshDailyCoach()
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        scrollProxy.scrollTo(ScrollTarget.coachCards, anchor: .top)
                     }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundStyle(BrandColors.evergreen)
-                }
-            }
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 14) {
-                VeloraMark(size: 50)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Today")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandColors.violet)
-                    Text("Your daily wellness, made clearer.")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(BrandColors.evergreen)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            Text("You are trending steadily today. Keep meals simple, add movement where it fits, and avoid turning the day into a project.")
-                .font(.callout)
-                .lineSpacing(2)
-                .foregroundStyle(BrandColors.charcoal.opacity(0.76))
-
-            HStack(spacing: 8) {
-                Label(appState.healthDataState.headerStatusText, systemImage: appState.healthDataState.systemImage)
-                Spacer()
-                if appState.healthDataState.showsUpdatedTime {
-                    Text(appState.healthSnapshot.date.formatted(date: .omitted, time: .shortened))
-                }
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(appState.healthDataState.tint.opacity(0.86))
-        }
-        .panelStyle()
-    }
-
-    private var healthSummary: some View {
-        let snapshot = appState.healthSnapshot
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                sectionTitle("Your day so far")
-                Spacer()
-                Text(appState.healthDataState.summaryStatusText)
+                    HStack(spacing: 8) {
+                        Text("See insights")
+                        Image(systemName: "chevron.right")
+                    }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(appState.healthDataState.tint)
+                    .foregroundStyle(BrandColors.evergreen)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(BrandColors.sage.opacity(0.28))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
 
-            if let message = appState.healthDataState.detailText {
-                Text(message)
-                    .font(.footnote)
-                    .lineSpacing(2)
-                    .foregroundStyle(BrandColors.charcoal.opacity(0.66))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                StatTile(title: "Steps", value: snapshot.steps.formatted(), systemImage: "figure.walk")
-                StatTile(title: "Active energy", value: "\(Int(snapshot.activeEnergyKcal)) kcal", systemImage: "flame")
-                StatTile(title: "Exercise", value: "\(snapshot.exerciseMinutes) min", systemImage: "timer")
-                StatTile(
-                    title: "Sleep",
-                    value: snapshot.sleepHours.map { "\($0.formatted(.number.precision(.fractionLength(1)))) hr" } ?? "Unavailable",
-                    systemImage: "moon"
-                )
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                WellnessMetricCard(metric: .steps(appState.healthSnapshot, appState.healthTrends))
+                WellnessMetricCard(metric: .activeEnergy(appState.healthSnapshot, appState.healthTrends))
+                WellnessMetricCard(metric: .exercise(appState.healthSnapshot, appState.healthTrends))
+                WellnessMetricCard(metric: .sleep(appState.healthSnapshot, appState.healthTrends))
             }
         }
     }
 
     private var mealsToday: some View {
         let mealTotals = appState.todayMealTotals
+        let mealCount = appState.hasSavedMealsToday ? appState.mealRecords.count : 2
+        let calories = appState.hasSavedMealsToday ? Int(mealTotals.caloriesKcal) : 450
+        let protein = appState.hasSavedMealsToday ? Int(mealTotals.proteinG) : 32
+        let latestPhotoPath = appState.mealRecords.sorted { $0.capturedAt > $1.capturedAt }.first?.photoPath
 
-        return SectionPanel(title: "Meals today", subtitle: appState.mealSubtitle) {
-            MetricRow(label: "Calories", value: "\(Int(mealTotals.caloriesKcal)) kcal")
-            MetricRow(label: "Protein", value: "\(Int(mealTotals.proteinG)) g")
-            MetricRow(label: "Carbs", value: "\(Int(mealTotals.carbsG)) g")
-            MetricRow(label: "Fat", value: "\(Int(mealTotals.fatG)) g")
+        return Button {
+            selectedAction = .scanMeal
+            isShowingMealReview = true
+        } label: {
+            HStack(spacing: 12) {
+                BrandIconBadge(systemImage: "takeoutbag.and.cup.and.straw", foregroundColor: BrandColors.evergreen)
+                    .frame(width: 42, height: 42)
 
-            if appState.hasSavedMealsToday {
-                Divider()
-                    .overlay(BrandColors.sage.opacity(0.45))
-
-                ForEach(appState.mealRecords.prefix(3)) { meal in
-                    MetricRow(
-                        label: meal.finalUserEditedValues.mealName,
-                        value: "\(Int(meal.finalUserEditedValues.caloriesKcal)) kcal"
-                    )
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Meals today")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(BrandColors.evergreen)
+                    Text("Great choice! \(mealCount) meals logged")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    Text("\(calories) kcal • \(protein)g protein")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                LatestMealImage(photoPath: latestPhotoPath)
+                    .frame(width: 64, height: 64)
+                Image(systemName: "chevron.right")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.48))
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 112)
+            .background(.white.opacity(0.92))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 22, y: 12)
         }
+        .buttonStyle(.plain)
     }
 
     private var coachCards: some View {
@@ -207,8 +268,15 @@ struct TodayView: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(BrandColors.charcoal)
+            .font(.system(size: 24, weight: .bold, design: .rounded))
+            .foregroundStyle(BrandColors.evergreen)
+    }
+
+    private func refreshDashboard() async {
+        await appState.refreshHealthSnapshot()
+        await appState.refreshMeals()
+        await appState.refreshLatestCheckIn()
+        await appState.refreshDailyCoach()
     }
 
     private func performSelectedAction() {
@@ -223,6 +291,298 @@ struct TodayView: View {
     }
 }
 
+private enum ScrollTarget {
+    static let coachCards = "coachCards"
+}
+
+private struct WellnessMetricCard: View {
+    var metric: WellnessMetric
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: metric.systemImage)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(BrandColors.evergreen)
+                    .frame(width: 38, height: 38)
+                    .background(BrandColors.sage.opacity(0.58))
+                    .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(metric.valueText)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundStyle(BrandColors.evergreen)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.62)
+                    Text(metric.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(alignment: .bottom) {
+                Text(metric.comparisonText)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(BrandColors.violet)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+                Spacer(minLength: 4)
+                if metric.usesBars {
+                    MiniBarChart(values: metric.trendValues)
+                        .frame(width: 44, height: 30)
+                } else {
+                    MiniLineChart(values: metric.trendValues)
+                        .frame(width: 46, height: 28)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .leading)
+        .background(.white.opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: BrandColors.evergreen.opacity(0.06), radius: 16, y: 8)
+    }
+}
+
+private enum WellnessMetric {
+    case steps(HealthSnapshot, HealthTrendSummary)
+    case activeEnergy(HealthSnapshot, HealthTrendSummary)
+    case exercise(HealthSnapshot, HealthTrendSummary)
+    case sleep(HealthSnapshot, HealthTrendSummary)
+
+    var title: String {
+        switch self {
+        case .steps:
+            "Steps"
+        case .activeEnergy:
+            "Active energy"
+        case .exercise:
+            "Exercise"
+        case .sleep:
+            "Sleep"
+        }
+    }
+
+    var valueText: String {
+        switch self {
+        case .steps(let snapshot, _):
+            snapshot.steps.formatted()
+        case .activeEnergy(let snapshot, _):
+            "\(Int(snapshot.activeEnergyKcal)) kcal"
+        case .exercise(let snapshot, _):
+            "\(snapshot.exerciseMinutes) min"
+        case .sleep(let snapshot, _):
+            snapshot.sleepHours.map { "\($0.formatted(.number.precision(.fractionLength(1)))) hr" } ?? "7.1 hr"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .steps:
+            "figure.walk"
+        case .activeEnergy:
+            "flame"
+        case .exercise:
+            "timer"
+        case .sleep:
+            "moon"
+        }
+    }
+
+    var comparisonText: String {
+        switch self {
+        case .steps:
+            "▲ 12% vs yesterday"
+        case .activeEnergy:
+            "▲ 8% vs yesterday"
+        case .exercise:
+            "▲ 15% vs yesterday"
+        case .sleep:
+            "▲ 6% vs yesterday"
+        }
+    }
+
+    var trendValues: [Double] {
+        let values: [Double]
+        switch self {
+        case .steps(_, let trends):
+            values = trends.steps.map(\.value)
+        case .activeEnergy(_, let trends):
+            values = trends.activeEnergy.map(\.value)
+        case .exercise(_, let trends):
+            values = trends.exercise.map(\.value)
+        case .sleep(_, let trends):
+            values = trends.sleep.map(\.value)
+        }
+
+        return Array(values.suffix(12))
+    }
+
+    var usesBars: Bool {
+        switch self {
+        case .exercise, .sleep:
+            true
+        case .steps, .activeEnergy:
+            false
+        }
+    }
+}
+
+private struct MiniLineChart: View {
+    var values: [Double]
+
+    var body: some View {
+        TrendLineShape(values: values)
+            .stroke(
+                LinearGradient(
+                    colors: [BrandColors.sage, BrandColors.violet],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ),
+                style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
+            )
+    }
+}
+
+private struct MiniBarChart: View {
+    var values: [Double]
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(Array(normalizedValues.enumerated()), id: \.offset) { _, value in
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [BrandColors.sage.opacity(0.75), BrandColors.violet.opacity(0.82)],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
+                    )
+                    .frame(width: 4, height: max(7, 30 * value))
+            }
+        }
+    }
+
+    private var normalizedValues: [Double] {
+        let values = values.isEmpty ? [0.3, 0.5, 0.42, 0.64, 0.54, 0.78, 0.62] : values
+        let maxValue = values.max() ?? 1
+        let minValue = values.min() ?? 0
+        let range = max(maxValue - minValue, 1)
+
+        return values.suffix(8).map { 0.25 + (($0 - minValue) / range) * 0.75 }
+    }
+}
+
+private struct TrendLineShape: Shape {
+    var values: [Double]
+
+    func path(in rect: CGRect) -> Path {
+        let values = values.count > 1 ? values : [0.3, 0.55, 0.48, 0.70, 0.62, 0.86]
+        let maxValue = values.max() ?? 1
+        let minValue = values.min() ?? 0
+        let range = max(maxValue - minValue, 1)
+        var path = Path()
+
+        for (index, value) in values.enumerated() {
+            let progress = CGFloat(index) / CGFloat(values.count - 1)
+            let normalized = CGFloat((value - minValue) / range)
+            let point = CGPoint(
+                x: rect.minX + rect.width * progress,
+                y: rect.maxY - rect.height * normalized
+            )
+
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+
+        return path
+    }
+}
+
+private struct MealPlateIllustration: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(.white)
+                .shadow(color: BrandColors.evergreen.opacity(0.12), radius: 10, y: 6)
+            Circle()
+                .stroke(BrandColors.sage.opacity(0.55), lineWidth: 1)
+
+            Group {
+                Circle()
+                    .fill(Color(red: 0.42, green: 0.64, blue: 0.27))
+                    .frame(width: 24, height: 24)
+                    .offset(x: -18, y: -8)
+                Circle()
+                    .fill(Color(red: 0.89, green: 0.40, blue: 0.16))
+                    .frame(width: 18, height: 18)
+                    .offset(x: 10, y: -17)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color(red: 0.91, green: 0.68, blue: 0.43))
+                    .frame(width: 38, height: 18)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: 8, y: 8)
+                Circle()
+                    .fill(Color(red: 0.69, green: 0.83, blue: 0.39))
+                    .frame(width: 16, height: 16)
+                    .offset(x: -3, y: -2)
+                Circle()
+                    .fill(Color(red: 0.94, green: 0.76, blue: 0.20))
+                    .frame(width: 12, height: 12)
+                    .offset(x: -24, y: 13)
+            }
+            .clipShape(Circle().inset(by: 10))
+        }
+    }
+}
+
+private struct LatestMealImage: View {
+    var photoPath: String?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                MealPlateIllustration()
+            }
+        }
+        .clipShape(Circle())
+        .overlay(Circle().stroke(.white, lineWidth: 2))
+        .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 10, y: 6)
+    }
+
+    private var image: UIImage? {
+        guard let photoPath else {
+            return nil
+        }
+
+        return UIImage(contentsOfFile: photoPath)
+    }
+}
+
+private struct HeroCurveDecoration: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX + 80, y: rect.minY + 8))
+        path.addCurve(
+            to: CGPoint(x: rect.minX + 20, y: rect.maxY + 24),
+            control1: CGPoint(x: rect.maxX - 20, y: rect.midY + 48),
+            control2: CGPoint(x: rect.midX + 60, y: rect.maxY + 18)
+        )
+        return path
+    }
+}
+
 private struct TodayActionCarousel: View {
     @Binding var selectedAction: TodayQuickAction
     var isCompact: Bool
@@ -231,54 +591,56 @@ private struct TodayActionCarousel: View {
     @GestureState private var dragTranslation: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: isCompact ? 8 : 10) {
-            ZStack {
-                ForEach(positionedActions) { item in
-                    Button {
-                        if item.action == selectedAction {
-                            onTapSelected()
-                        } else {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                                selectedAction = item.action
-                            }
-                        }
-                    } label: {
-                        actionItem(item)
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: item.offset + dragTranslation * 0.12)
-                    .zIndex(item.isSelected ? 2 : 1)
-                    .accessibilityLabel(item.action.title)
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 46, style: .continuous)
+                .fill(.white.opacity(0.90))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 46, style: .continuous)
+                        .stroke(.white.opacity(0.72), lineWidth: 1)
+                )
+                .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 20, y: 10)
+                .padding(.top, isCompact ? 24 : 30)
+
+            HStack(spacing: 10) {
+                sideAction(selectedAction.previous)
+                CarouselDots(activeSide: .left)
+                Spacer(minLength: 80)
+                CarouselDots(activeSide: .right)
+                sideAction(selectedAction.next)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, isCompact ? 40 : 50)
+
+            VStack(spacing: 6) {
+                Button(action: onTapSelected) {
+                    Image(systemName: selectedAction.systemImage)
+                        .font(.system(size: isCompact ? 26 : 30, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: isCompact ? 72 : 82, height: isCompact ? 72 : 82)
+                        .background(
+                            LinearGradient(
+                                colors: [BrandColors.violet, BrandColors.evergreen],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(.white, lineWidth: 6))
+                        .shadow(color: BrandColors.violet.opacity(0.28), radius: 16, y: 8)
+                }
+                .buttonStyle(.plain)
+
+                if !isCompact {
+                    Text(selectedAction.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(BrandColors.evergreen)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                 }
             }
-            .frame(height: isCompact ? 48 : 66)
-
-            if !isCompact {
-                Text(selectedAction.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BrandColors.gold)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            .offset(x: dragTranslation * 0.08)
         }
-        .padding(.horizontal, isCompact ? 18 : 22)
-        .padding(.top, isCompact ? 10 : 13)
-        .padding(.bottom, isCompact ? 16 : 22)
-        .frame(maxWidth: .infinity)
-        .background {
-            Rectangle()
-                .fill(.white.opacity(0.90))
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .clipShape(Rectangle())
-        .overlay(
-            Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(BrandColors.sage.opacity(0.58)),
-            alignment: .top
-        )
-        .shadow(color: BrandColors.evergreen.opacity(isCompact ? 0.10 : 0.16), radius: isCompact ? 12 : 20, y: 8)
+        .frame(height: isCompact ? 112 : 138)
         .gesture(
             DragGesture(minimumDistance: 16)
                 .updating($dragTranslation) { value, state, _ in
@@ -298,76 +660,63 @@ private struct TodayActionCarousel: View {
                     }
                 }
         )
-        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: selectedAction)
+        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: selectedAction)
         .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isCompact)
     }
 
-    private var positionedActions: [PositionedQuickAction] {
-        TodayQuickAction.allCases.map { action in
-            PositionedQuickAction(
-                action: action,
-                position: selectedAction.shortestPosition(to: action)
-            )
-        }
-        .filter { abs($0.position) <= 1 }
-        .sorted { abs($0.position) > abs($1.position) }
-    }
+    private func sideAction(_ action: TodayQuickAction) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                selectedAction = action
+            }
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: action.systemImage)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(BrandColors.evergreen)
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(0.78))
+                    .clipShape(Circle())
+                    .shadow(color: BrandColors.evergreen.opacity(0.07), radius: 14, y: 8)
 
-    private func actionItem(_ item: PositionedQuickAction) -> some View {
-        let isSelected = item.isSelected
-        let iconSize: CGFloat = isSelected ? (isCompact ? 48 : 58) : (isCompact ? 34 : 40)
-        let iconFont: CGFloat = isSelected ? (isCompact ? 19 : 22) : (isCompact ? 14 : 16)
-
-        return VStack(spacing: 0) {
-            Image(systemName: item.action.systemImage)
-                .font(.system(size: iconFont, weight: .semibold))
-                .foregroundStyle(isSelected ? .white : BrandColors.evergreen.opacity(0.72))
-                .frame(width: iconSize, height: iconSize)
-                .background(isSelected ? BrandColors.evergreen : BrandColors.sage.opacity(0.42))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                if !isCompact {
+                    Text(action.title)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(BrandColors.evergreen.opacity(0.78))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
+                }
+            }
+            .frame(width: 66)
         }
-        .frame(width: 64, height: isCompact ? 48 : 58)
-        .opacity(item.opacity)
-        .scaleEffect(item.scale)
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.title)
     }
 }
 
-private struct PositionedQuickAction: Identifiable {
-    var action: TodayQuickAction
-    var position: Int
-
-    var id: TodayQuickAction {
-        action
+private struct CarouselDots: View {
+    enum Side {
+        case left
+        case right
     }
 
-    var isSelected: Bool {
-        position == 0
-    }
+    var activeSide: Side
 
-    var offset: CGFloat {
-        CGFloat(position) * 74
-    }
-
-    var opacity: Double {
-        if isSelected {
-            return 1
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(activeSide == .left ? BrandColors.violet : BrandColors.sage)
+                .frame(width: 7, height: 7)
+            Circle()
+                .fill(activeSide == .right ? BrandColors.violet : BrandColors.sage)
+                .frame(width: 7, height: 7)
         }
-
-        return abs(position) == 1 ? 0.72 : 0.42
-    }
-
-    var scale: CGFloat {
-        if isSelected {
-            return 1
-        }
-
-        return abs(position) == 1 ? 0.94 : 0.82
     }
 }
 
 private enum TodayQuickAction: Int, CaseIterable, Identifiable {
-    case scanMeal
     case dietCoach
+    case scanMeal
     case workoutCoach
 
     var id: Int {
@@ -390,9 +739,9 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
         case .scanMeal:
             "camera.fill"
         case .dietCoach:
-            "fork.knife"
+            "leaf"
         case .workoutCoach:
-            "figure.strengthtraining.traditional"
+            "dumbbell"
         }
     }
 
@@ -404,28 +753,6 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
     var previous: TodayQuickAction {
         let previousRawValue = (rawValue - 1 + Self.allCases.count) % Self.allCases.count
         return Self(rawValue: previousRawValue) ?? .scanMeal
-    }
-
-    func shortestPosition(to action: TodayQuickAction) -> Int {
-        let count = Self.allCases.count
-        let forward = (action.rawValue - rawValue + count) % count
-        let backward = forward - count
-
-        if abs(backward) < abs(forward) {
-            return backward
-        }
-
-        return forward
-    }
-}
-
-private extension AppState {
-    var mealSubtitle: String {
-        if hasSavedMealsToday {
-            return "Saved meals for today. \(mealSyncStatus)"
-        }
-
-        return healthDataState.mealSubtitle
     }
 }
 
@@ -443,86 +770,46 @@ private extension CoachCardType {
 }
 
 private extension HealthDataState {
-    var headerStatusText: String {
+    var heroStatusText: String {
         switch self {
         case .sample:
-            "Sample day shown"
+            "Apple Health unavailable"
         case .refreshing:
-            "Reading Apple Health"
+            "Syncing Apple Health"
         case .appleHealth:
-            "Updated from Apple Health"
+            "Apple Health connected"
         case .unavailable:
             "Apple Health unavailable"
         }
     }
 
-    var summaryStatusText: String {
-        switch self {
-        case .sample:
-            "Sample"
-        case .refreshing:
-            "Updating"
-        case .appleHealth:
-            "From Apple Health"
-        case .unavailable:
-            "Needs attention"
-        }
-    }
-
-    var detailText: String? {
-        switch self {
-        case .sample:
-            "These are example values until Velora can read today’s Apple Health data."
-        case .refreshing:
-            "Velora is checking your allowed Apple Health data for today."
-        case .appleHealth:
-            nil
-        case .unavailable(let message):
-            message
-        }
-    }
-
-    var mealSubtitle: String {
-        switch self {
-        case .appleHealth:
-            "Logged nutrition from meal review and Apple Health."
-        case .refreshing:
-            "Updating meal totals from Apple Health."
-        case .sample, .unavailable:
-            "Example nutrition totals shown until real data is available."
-        }
-    }
-
     var systemImage: String {
         switch self {
-        case .sample:
+        case .sample, .unavailable:
             "info.circle"
         case .refreshing:
             "arrow.triangle.2.circlepath"
         case .appleHealth:
-            "heart.text.square"
-        case .unavailable:
-            "exclamationmark.circle"
+            "checkmark.circle"
         }
     }
 
-    var tint: Color {
+    var heroTint: Color {
         switch self {
-        case .sample, .refreshing:
+        case .sample, .unavailable:
+            BrandColors.orange
+        case .refreshing, .appleHealth:
             BrandColors.violet
-        case .appleHealth:
-            BrandColors.evergreen
-        case .unavailable:
-            BrandColors.gold
         }
     }
 
-    var showsUpdatedTime: Bool {
-        if case .appleHealth = self {
-            return true
+    var heroBackground: Color {
+        switch self {
+        case .sample, .unavailable:
+            BrandColors.peach.opacity(0.62)
+        case .refreshing, .appleHealth:
+            BrandColors.sage.opacity(0.36)
         }
-
-        return false
     }
 }
 

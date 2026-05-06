@@ -48,6 +48,7 @@ protocol CoachingResultSyncing {
 protocol HealthServicing {
     func requestAuthorization() async throws
     func fetchTodaySnapshot() async throws -> HealthSnapshot
+    func fetchRecentTrends(days: Int) async throws -> HealthTrendSummary
 }
 
 protocol CoachServicing {

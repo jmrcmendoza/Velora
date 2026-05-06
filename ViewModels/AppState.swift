@@ -6,6 +6,7 @@ final class AppState: ObservableObject {
     @Published var authenticatedUser: AuthenticatedUser?
     @Published var profile = UserProfile.empty
     @Published var healthSnapshot = HealthSnapshot.placeholder
+    @Published var healthTrends = HealthTrendSummary.placeholder
     @Published var healthDataState = HealthDataState.sample
     @Published var coachSyncStatus = "Daily coaching ready"
     @Published var coachCards = CoachCard.placeholderCards
@@ -52,9 +53,11 @@ final class AppState: ObservableObject {
             healthDataState = .refreshing
             try await healthService.requestAuthorization()
             healthSnapshot = try await healthService.fetchTodaySnapshot()
+            healthTrends = try await healthService.fetchRecentTrends(days: 30)
             healthDataState = .appleHealth
         } catch {
             healthDataState = .unavailable(error.localizedDescription)
+            healthTrends = .placeholder
         }
     }
 
@@ -85,17 +88,39 @@ final class AppState: ObservableObject {
     }
 
     func saveReviewedMeal(imageData: Data, details: String) async throws {
+        let mealId = UUID()
         let estimate = try await mealEstimate(for: imageData, details: details)
         let meal = MealRecord(
-            id: UUID(),
+            id: mealId,
             capturedAt: .now,
-            photoPath: nil,
+            photoPath: saveLocalMealPhoto(imageData, mealId: mealId),
             rawEstimate: estimate,
             finalUserEditedValues: estimate,
             healthKitWriteStatus: .notRequested
         )
 
         try await saveMeal(meal)
+    }
+
+    private func saveLocalMealPhoto(_ imageData: Data, mealId: UUID) -> String? {
+        do {
+            let directory = try FileManager.default.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            .appendingPathComponent("MealPhotos", isDirectory: true)
+
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+            let fileURL = directory.appendingPathComponent("\(mealId.uuidString).jpg")
+            try imageData.write(to: fileURL, options: [.atomic])
+            return fileURL.path
+        } catch {
+            mealSyncStatus = "Meal photo could not be saved locally"
+            return nil
+        }
     }
 
     private func mealEstimate(for imageData: Data, details: String) async throws -> MealEstimateResult {
