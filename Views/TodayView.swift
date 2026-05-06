@@ -6,6 +6,7 @@ struct TodayView: View {
     @State private var isShowingMealReview = false
     @State private var selectedAction: TodayQuickAction = .scanMeal
     @State private var isActionCarouselCompact = false
+    @State private var isShowingSettings = false
     @State private var isShowingDietCoach = false
     @State private var isShowingWorkoutCoach = false
 
@@ -69,11 +70,29 @@ struct TodayView: View {
                 WorkoutCoachView()
                     .environmentObject(appState)
             }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
+                    .environmentObject(appState)
+            }
         }
     }
 
     private var topActionArea: some View {
         HStack {
+            Button {
+                isShowingSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(BrandColors.evergreen)
+                    .frame(width: 54, height: 54)
+                    .background(.white.opacity(0.88))
+                    .clipShape(Circle())
+                    .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 18, y: 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+
             Spacer()
             Button {
                 Task {
@@ -121,13 +140,15 @@ struct TodayView: View {
                 .foregroundStyle(BrandColors.charcoal.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true)
 
-            Label(appState.healthDataState.heroStatusText, systemImage: appState.healthDataState.systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(appState.healthDataState.heroTint)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(appState.healthDataState.heroBackground)
-                .clipShape(Capsule())
+            if appState.healthDataState.shouldShowHeroStatus {
+                Label(appState.healthDataState.heroStatusText, systemImage: appState.healthDataState.systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(appState.healthDataState.heroTint)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(appState.healthDataState.heroBackground)
+                    .clipShape(Capsule())
+            }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,10 +205,10 @@ struct TodayView: View {
 
     private var mealsToday: some View {
         let mealTotals = appState.todayMealTotals
-        let mealCount = appState.hasSavedMealsToday ? appState.mealRecords.count : 2
-        let calories = appState.hasSavedMealsToday ? Int(mealTotals.caloriesKcal) : 450
-        let protein = appState.hasSavedMealsToday ? Int(mealTotals.proteinG) : 32
-        let latestPhotoPath = appState.mealRecords.sorted { $0.capturedAt > $1.capturedAt }.first?.photoPath
+        let mealCount = appState.mealRecords.count
+        let calories = Int(mealTotals.caloriesKcal)
+        let protein = Int(mealTotals.proteinG)
+        let latestPhotoPath = appState.mealRecords.sorted { $0.capturedAt > $1.capturedAt }.first?.displayPhotoPath
 
         return Button {
             selectedAction = .scanMeal
@@ -201,20 +222,22 @@ struct TodayView: View {
                     Text("Meals today")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(BrandColors.evergreen)
-                    Text("Great choice! \(mealCount) meals logged")
+                    Text(appState.hasSavedMealsToday ? "Great choice! \(mealCount) meals logged" : "Log your meal today")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(BrandColors.charcoal.opacity(0.68))
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                    Text("\(calories) kcal • \(protein)g protein")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.68))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                    if appState.hasSavedMealsToday {
+                        Text("\(calories) kcal • \(protein)g protein")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                LatestMealImage(photoPath: latestPhotoPath)
+                LatestMealImage(photoPath: latestPhotoPath, hasLoggedMeal: appState.hasSavedMealsToday)
                     .frame(width: 64, height: 64)
                 Image(systemName: "chevron.right")
                     .font(.headline.weight(.semibold))
@@ -274,6 +297,7 @@ struct TodayView: View {
 
     private func refreshDashboard() async {
         await appState.refreshHealthSnapshot()
+        await appState.refreshSettings()
         await appState.refreshMeals()
         await appState.refreshLatestCheckIn()
         await appState.refreshDailyCoach()
@@ -545,6 +569,7 @@ private struct MealPlateIllustration: View {
 
 private struct LatestMealImage: View {
     var photoPath: String?
+    var hasLoggedMeal: Bool = true
 
     var body: some View {
         Group {
@@ -552,8 +577,14 @@ private struct LatestMealImage: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            } else {
+            } else if hasLoggedMeal {
                 MealPlateIllustration()
+            } else {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 25, weight: .semibold))
+                    .foregroundStyle(BrandColors.evergreen)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(BrandColors.sage.opacity(0.50))
             }
         }
         .clipShape(Circle())
@@ -811,9 +842,184 @@ private extension HealthDataState {
             BrandColors.sage.opacity(0.36)
         }
     }
+
+    var shouldShowHeroStatus: Bool {
+        if case .appleHealth = self {
+            return false
+        }
+
+        return true
+    }
+
+    var settingsStatusText: String {
+        switch self {
+        case .sample:
+            "Apple Health not connected"
+        case .refreshing:
+            "Syncing Apple Health"
+        case .appleHealth:
+            "Apple Health connected"
+        case .unavailable:
+            "Apple Health unavailable"
+        }
+    }
 }
 
 #Preview {
     TodayView()
         .environmentObject(AppState())
+}
+
+struct SettingsView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var settings: UserSettings?
+    @State private var isSaving = false
+    @State private var statusMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+
+                    if let binding = settingsBinding {
+                        appleHealthStatus
+                        preferences(settings: binding)
+                        account
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                            .panelStyle()
+                    }
+
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(BrandColors.violet)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 22)
+            }
+            .background(BrandBackground())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundStyle(BrandColors.evergreen)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") {
+                        Task { await saveSettings() }
+                    }
+                    .foregroundStyle(BrandColors.violet)
+                    .disabled(isSaving || settings == nil)
+                }
+            }
+            .task {
+                await appState.refreshSettings()
+                settings = appState.userSettings
+            }
+        }
+    }
+
+    private var settingsBinding: Binding<UserSettings>? {
+        guard settings != nil else {
+            return nil
+        }
+
+        return Binding(
+            get: { settings ?? UserSettings.defaults(for: appState.authenticatedUser?.id ?? UUID()) },
+            set: { settings = $0 }
+        )
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            VeloraMark(size: 52)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Velora preferences")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(BrandColors.evergreen)
+                Text(appState.settingsSyncStatus)
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+            }
+            Spacer()
+        }
+        .panelStyle()
+    }
+
+    private var appleHealthStatus: some View {
+        SectionPanel(title: "Apple Health") {
+            Label(appState.healthDataState.settingsStatusText, systemImage: appState.healthDataState.systemImage)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(appState.healthDataState.heroTint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func preferences(settings: Binding<UserSettings>) -> some View {
+        SectionPanel(title: "Preferences", subtitle: "Manage units, Apple Health writeback, and sync.") {
+            VStack(spacing: 16) {
+                Picker("Goal", selection: settings.goal) {
+                    ForEach(TargetBodyDirection.allCases) { goal in
+                        Text(goal.rawValue).tag(goal)
+                    }
+                }
+
+                Picker("Units", selection: settings.unitSystem) {
+                    ForEach(UnitSystem.allCases) { unit in
+                        Text(unit.title).tag(unit)
+                    }
+                }
+
+                Toggle("Confirm before Apple Health writeback", isOn: settings.writebackConfirmationRequired)
+                    .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
+
+                Toggle("Sync app data", isOn: settings.syncEnabled)
+                    .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
+            }
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColors.charcoal)
+        }
+    }
+
+    private var account: some View {
+        SectionPanel(title: "Account", subtitle: appState.authenticatedUser?.email ?? "Signed in") {
+            Button(role: .destructive) {
+                Task {
+                    await appState.signOut()
+                    dismiss()
+                }
+            } label: {
+                Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.callout.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func saveSettings() async {
+        guard let settings else {
+            return
+        }
+
+        isSaving = true
+        defer { isSaving = false }
+
+        do {
+            try await appState.saveSettings(settings)
+            statusMessage = "Settings saved"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
 }

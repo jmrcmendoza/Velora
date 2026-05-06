@@ -6,8 +6,52 @@ struct HealthSnapshot: Codable, Equatable {
     var activeEnergyKcal: Double
     var exerciseMinutes: Int
     var sleepHours: Double?
+    var workouts: [WorkoutSummary]
     var bodyMassKg: Double?
     var dietaryTotals: DietaryTotals
+
+    enum CodingKeys: String, CodingKey {
+        case date
+        case steps
+        case activeEnergyKcal
+        case exerciseMinutes
+        case sleepHours
+        case workouts
+        case bodyMassKg
+        case dietaryTotals
+    }
+
+    init(
+        date: Date,
+        steps: Int,
+        activeEnergyKcal: Double,
+        exerciseMinutes: Int,
+        sleepHours: Double?,
+        workouts: [WorkoutSummary] = [],
+        bodyMassKg: Double?,
+        dietaryTotals: DietaryTotals
+    ) {
+        self.date = date
+        self.steps = steps
+        self.activeEnergyKcal = activeEnergyKcal
+        self.exerciseMinutes = exerciseMinutes
+        self.sleepHours = sleepHours
+        self.workouts = workouts
+        self.bodyMassKg = bodyMassKg
+        self.dietaryTotals = dietaryTotals
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        date = try container.decode(Date.self, forKey: .date)
+        steps = try container.decode(Int.self, forKey: .steps)
+        activeEnergyKcal = try container.decode(Double.self, forKey: .activeEnergyKcal)
+        exerciseMinutes = try container.decode(Int.self, forKey: .exerciseMinutes)
+        sleepHours = try container.decodeIfPresent(Double.self, forKey: .sleepHours)
+        workouts = try container.decodeIfPresent([WorkoutSummary].self, forKey: .workouts) ?? []
+        bodyMassKg = try container.decodeIfPresent(Double.self, forKey: .bodyMassKg)
+        dietaryTotals = try container.decode(DietaryTotals.self, forKey: .dietaryTotals)
+    }
 
     static let placeholder = HealthSnapshot(
         date: .now,
@@ -15,9 +59,28 @@ struct HealthSnapshot: Codable, Equatable {
         activeEnergyKcal: 418,
         exerciseMinutes: 24,
         sleepHours: 7.1,
+        workouts: [
+            WorkoutSummary(
+                id: UUID().uuidString,
+                startedAt: .now.addingTimeInterval(-3600),
+                endedAt: .now.addingTimeInterval(-1800),
+                activityName: "Strength Training",
+                durationMinutes: 30,
+                activeEnergyKcal: 180
+            )
+        ],
         bodyMassKg: nil,
         dietaryTotals: DietaryTotals(caloriesKcal: 1280, proteinG: 82, carbsG: 146, fatG: 38)
     )
+}
+
+struct WorkoutSummary: Codable, Equatable, Identifiable {
+    var id: String
+    var startedAt: Date
+    var endedAt: Date
+    var activityName: String
+    var durationMinutes: Int
+    var activeEnergyKcal: Double?
 }
 
 struct DietaryTotals: Codable, Equatable {

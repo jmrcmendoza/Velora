@@ -45,6 +45,43 @@ final class MealRecordSyncService: MealRecordSyncing {
     }
 }
 
+final class MealPhotoStorageService: MealPhotoStoring {
+    private let client: SupabaseClient
+    private let bucketName: String
+    private let dateFormatter: DateFormatter
+
+    init(supabaseService: SupabaseService, bucketName: String = "meal-photos") {
+        client = supabaseService.client
+        self.bucketName = bucketName
+
+        dateFormatter = DateFormatter()
+        dateFormatter.calendar = Calendar(identifier: .gregorian)
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+    }
+
+    convenience init() throws {
+        try self.init(supabaseService: SupabaseService())
+    }
+
+    func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String {
+        let dayPath = dateFormatter.string(from: capturedAt)
+        let path = "\(userId.uuidString)/\(dayPath)/\(mealId.uuidString).jpg"
+
+        try await client.storage
+            .from(bucketName)
+            .upload(path, data: imageData, options: FileOptions(contentType: "image/jpeg", upsert: true))
+
+        return path
+    }
+
+    func downloadMealPhoto(storagePath: String) async throws -> Data {
+        try await client.storage
+            .from(bucketName)
+            .download(path: storagePath)
+    }
+}
+
 private struct MealRecordRow: Codable {
     var id: UUID
     var userId: UUID
@@ -61,6 +98,7 @@ private struct MealRecordRow: Codable {
     var confidence: Double
     var assumptions: [String]
     var healthkitWriteStatus: String
+    var healthkitSampleIds: [String]
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -78,6 +116,7 @@ private struct MealRecordRow: Codable {
         case confidence
         case assumptions
         case healthkitWriteStatus = "healthkit_write_status"
+        case healthkitSampleIds = "healthkit_sample_ids"
     }
 
     init(meal: MealRecord, userId: UUID) {
@@ -86,7 +125,7 @@ private struct MealRecordRow: Codable {
         id = meal.id
         self.userId = userId
         capturedAt = meal.capturedAt
-        photoStoragePath = meal.photoPath
+        photoStoragePath = meal.photoStoragePath
         mealName = finalValues.mealName
         servingsText = finalValues.servingsText
         rawEstimate = meal.rawEstimate
@@ -98,16 +137,19 @@ private struct MealRecordRow: Codable {
         confidence = finalValues.confidence
         assumptions = finalValues.assumptions
         healthkitWriteStatus = meal.healthKitWriteStatus.databaseValue
+        healthkitSampleIds = meal.healthKitSampleIds
     }
 
     var mealRecord: MealRecord {
         MealRecord(
             id: id,
             capturedAt: capturedAt,
-            photoPath: photoStoragePath,
+            localPhotoPath: nil,
+            photoStoragePath: photoStoragePath,
             rawEstimate: rawEstimate,
             finalUserEditedValues: finalUserEditedValues,
-            healthKitWriteStatus: HealthKitWriteStatus(databaseValue: healthkitWriteStatus) ?? .notRequested
+            healthKitWriteStatus: HealthKitWriteStatus(databaseValue: healthkitWriteStatus) ?? .notRequested,
+            healthKitSampleIds: healthkitSampleIds
         )
     }
 }

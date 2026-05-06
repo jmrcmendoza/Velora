@@ -26,12 +26,12 @@ final class DailyCoachService: CoachServicing {
         )
     }
 
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
+    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration {
         if let cachedSnapshot = try await snapshotSyncService.fetchSnapshot(for: profile.id, on: snapshot.date) {
             return CoachGeneration(cards: cachedSnapshot.cards, model: cachedSnapshot.model)
         }
 
-        let generation = try await makeCards(profile: profile, snapshot: snapshot)
+        let generation = try await makeCards(profile: profile, snapshot: snapshot, trends: trends)
         let coachSnapshot = CoachSnapshot(
             id: UUID(),
             userId: profile.id,
@@ -46,13 +46,13 @@ final class DailyCoachService: CoachServicing {
         return generation
     }
 
-    private func makeCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
+    private func makeCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration {
         guard isAICoachingEnabled, let remoteCoachService else {
             return Self.makeFallbackGeneration(profile: profile, snapshot: snapshot)
         }
 
         do {
-            return try await remoteCoachService.generateDailyCards(profile: profile, snapshot: snapshot)
+            return try await remoteCoachService.generateDailyCards(profile: profile, snapshot: snapshot, trends: trends)
         } catch {
             return Self.makeFallbackGeneration(profile: profile, snapshot: snapshot)
         }

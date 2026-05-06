@@ -34,6 +34,37 @@ final class ProfileSyncService: ProfileSyncing {
     }
 }
 
+final class UserSettingsSyncService: UserSettingsSyncing {
+    private let client: SupabaseClient
+
+    init(supabaseService: SupabaseService) {
+        client = supabaseService.client
+    }
+
+    convenience init() throws {
+        try self.init(supabaseService: SupabaseService())
+    }
+
+    func fetchSettings(for userId: UUID) async throws -> UserSettings? {
+        let rows: [UserSettingsRow] = try await client
+            .from("user_settings")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        return rows.first?.settings
+    }
+
+    func saveSettings(_ settings: UserSettings) async throws {
+        try await client
+            .from("user_settings")
+            .upsert(UserSettingsRow(settings: settings), onConflict: "user_id")
+            .execute()
+    }
+}
+
 private struct ProfileRow: Codable {
     var id: UUID
     var displayName: String
@@ -100,6 +131,49 @@ private struct ProfileRow: Codable {
             coachingTone: CoachingTone(databaseValue: coachingTone) ?? .calm,
             importantNotes: [],
             updatedAt: updatedAt ?? onboardingCompletedAt ?? .now
+        )
+    }
+}
+
+private struct UserSettingsRow: Codable {
+    var userId: UUID
+    var selectedModel: String
+    var unitSystem: String
+    var writebackConfirmationRequired: Bool
+    var syncEnabled: Bool
+    var lastCoachGenerationDate: Date?
+    var updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case selectedModel = "selected_model"
+        case unitSystem = "unit_system"
+        case writebackConfirmationRequired = "writeback_confirmation_required"
+        case syncEnabled = "sync_enabled"
+        case lastCoachGenerationDate = "last_coach_generation_date"
+        case updatedAt = "updated_at"
+    }
+
+    init(settings: UserSettings) {
+        userId = settings.userId
+        selectedModel = settings.selectedModel
+        unitSystem = settings.unitSystem.rawValue
+        writebackConfirmationRequired = settings.writebackConfirmationRequired
+        syncEnabled = settings.syncEnabled
+        lastCoachGenerationDate = settings.lastCoachGenerationDate
+        updatedAt = nil
+    }
+
+    var settings: UserSettings {
+        UserSettings(
+            userId: userId,
+            selectedModel: selectedModel,
+            goal: .maintain,
+            unitSystem: UnitSystem(rawValue: unitSystem) ?? .metric,
+            writebackConfirmationRequired: writebackConfirmationRequired,
+            syncEnabled: syncEnabled,
+            lastCoachGenerationDate: lastCoachGenerationDate,
+            updatedAt: updatedAt
         )
     }
 }

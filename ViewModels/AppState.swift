@@ -8,6 +8,8 @@ final class AppState: ObservableObject {
     @Published var healthSnapshot = HealthSnapshot.placeholder
     @Published var healthTrends = HealthTrendSummary.placeholder
     @Published var healthDataState = HealthDataState.sample
+    @Published var userSettings: UserSettings?
+    @Published var settingsSyncStatus = "Settings ready"
     @Published var coachSyncStatus = "Daily coaching ready"
     @Published var coachCards = CoachCard.placeholderCards
     @Published var mealRecords: [MealRecord] = []
@@ -21,23 +23,35 @@ final class AppState: ObservableObject {
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
+    private let profileSyncFactory: () throws -> ProfileSyncing
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
+    private let mealPhotoStorageFactory: () throws -> MealPhotoStoring
     private let mealEstimatingFactory: () throws -> MealEstimating
+    private let userSettingsSyncFactory: () throws -> UserSettingsSyncing
+    private let authServiceFactory: () throws -> AuthServicing
     private let checkInSyncFactory: () throws -> CheckInSyncing
     private let coachingResultFactory: () throws -> CoachingResultGenerating
 
     init(
         healthService: HealthServicing = HealthKitService(),
         coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() },
+        profileSyncFactory: @escaping () throws -> ProfileSyncing = { try ProfileSyncService() },
         mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
+        mealPhotoStorageFactory: @escaping () throws -> MealPhotoStoring = { try MealPhotoStorageService() },
         mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
+        userSettingsSyncFactory: @escaping () throws -> UserSettingsSyncing = { try UserSettingsSyncService() },
+        authServiceFactory: @escaping () throws -> AuthServicing = { try AuthService() },
         checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() },
         coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
+        self.profileSyncFactory = profileSyncFactory
         self.mealRecordSyncFactory = mealRecordSyncFactory
+        self.mealPhotoStorageFactory = mealPhotoStorageFactory
         self.mealEstimatingFactory = mealEstimatingFactory
+        self.userSettingsSyncFactory = userSettingsSyncFactory
+        self.authServiceFactory = authServiceFactory
         self.checkInSyncFactory = checkInSyncFactory
         self.coachingResultFactory = coachingResultFactory
     }
@@ -45,7 +59,41 @@ final class AppState: ObservableObject {
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
         authenticatedUser = user
         self.profile = profile
+        userSettings = UserSettings.defaults(for: user.id, goal: profile.targetBodyDirection)
         hasCompletedOnboarding = true
+    }
+
+    func refreshSettings() async {
+        guard let authenticatedUser else {
+            return
+        }
+
+        do {
+            settingsSyncStatus = "Loading settings"
+            let sync = try userSettingsSyncFactory()
+            if let settings = try await sync.fetchSettings(for: authenticatedUser.id) {
+                var syncedSettings = settings
+                syncedSettings.goal = profile.targetBodyDirection
+                userSettings = syncedSettings
+            } else {
+                let defaults = UserSettings.defaults(for: authenticatedUser.id, goal: profile.targetBodyDirection)
+                try await sync.saveSettings(defaults)
+                userSettings = defaults
+            }
+            settingsSyncStatus = "Settings updated"
+        } catch {
+            settingsSyncStatus = error.localizedDescription
+            userSettings = userSettings ?? UserSettings.defaults(for: authenticatedUser.id, goal: profile.targetBodyDirection)
+        }
+    }
+
+    func saveSettings(_ settings: UserSettings) async throws {
+        let sync = try userSettingsSyncFactory()
+        try await sync.saveSettings(settings)
+        userSettings = settings
+        profile.targetBodyDirection = settings.goal
+        try await profileSyncFactory().upsertProfile(profile)
+        settingsSyncStatus = "Settings saved"
     }
 
     func refreshHealthSnapshot() async {
@@ -66,10 +114,16 @@ final class AppState: ObservableObject {
             return
         }
 
+        guard userSettings?.syncEnabled != false else {
+            mealSyncStatus = mealRecords.isEmpty ? "Meal sync is off" : "Using meals on this device"
+            return
+        }
+
         do {
             mealSyncStatus = "Loading meals"
             let mealRecordSync = try mealRecordSyncFactory()
-            mealRecords = try await mealRecordSync.fetchMeals(for: authenticatedUser.id, on: .now)
+            let meals = try await mealRecordSync.fetchMeals(for: authenticatedUser.id, on: .now)
+            mealRecords = await hydrateMealPhotos(meals)
             mealSyncStatus = mealRecords.isEmpty ? "No meals saved yet" : "Meals updated"
         } catch {
             mealSyncStatus = error.localizedDescription
@@ -81,23 +135,61 @@ final class AppState: ObservableObject {
             return
         }
 
+        guard userSettings?.syncEnabled != false else {
+            mealRecords.insert(meal, at: 0)
+            mealSyncStatus = "Meal saved on this device"
+            return
+        }
+
         let mealRecordSync = try mealRecordSyncFactory()
         try await mealRecordSync.saveMeal(meal, for: authenticatedUser.id)
         mealRecords.insert(meal, at: 0)
         mealSyncStatus = "Meal saved"
     }
 
-    func saveReviewedMeal(imageData: Data, details: String) async throws {
+    func estimateReviewedMeal(imageData: Data, details: String) async throws -> MealEstimateResult {
+        try await mealEstimate(for: imageData, details: details)
+    }
+
+    func saveReviewedMeal(
+        imageData: Data,
+        estimate: MealEstimateResult,
+        reviewedValues: MealEstimateResult,
+        writeToAppleHealth: Bool
+    ) async throws {
+        guard let authenticatedUser else {
+            return
+        }
+
         let mealId = UUID()
-        let estimate = try await mealEstimate(for: imageData, details: details)
-        let meal = MealRecord(
+        let capturedAt = Date()
+        let localPhotoPath = saveLocalMealPhoto(imageData, mealId: mealId)
+        let photoStoragePath = userSettings?.syncEnabled == false
+            ? nil
+            : try? await uploadMealPhoto(imageData, mealId: mealId, userId: authenticatedUser.id, capturedAt: capturedAt)
+        var meal = MealRecord(
             id: mealId,
-            capturedAt: .now,
-            photoPath: saveLocalMealPhoto(imageData, mealId: mealId),
+            capturedAt: capturedAt,
+            localPhotoPath: localPhotoPath,
+            photoStoragePath: photoStoragePath,
             rawEstimate: estimate,
-            finalUserEditedValues: estimate,
-            healthKitWriteStatus: .notRequested
+            finalUserEditedValues: reviewedValues,
+            healthKitWriteStatus: writeToAppleHealth ? .pendingReview : .notRequested,
+            healthKitSampleIds: []
         )
+
+        if writeToAppleHealth {
+            if meal.healthKitSampleIds.isEmpty {
+                do {
+                    let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
+                    meal.healthKitWriteStatus = .saved
+                    meal.healthKitSampleIds = sampleIds
+                } catch {
+                    meal.healthKitWriteStatus = .failed
+                    mealSyncStatus = "Meal saved, but Apple Health writeback needs attention"
+                }
+            }
+        }
 
         try await saveMeal(meal)
     }
@@ -140,6 +232,31 @@ final class AppState: ObservableObject {
             confidence: 0,
             assumptions: ["AI meal estimates are off for testing."]
         )
+    }
+
+    private func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String {
+        let storage = try mealPhotoStorageFactory()
+        return try await storage.uploadMealPhoto(imageData, mealId: mealId, userId: userId, capturedAt: capturedAt)
+    }
+
+    private func hydrateMealPhotos(_ meals: [MealRecord]) async -> [MealRecord] {
+        guard let storage = try? mealPhotoStorageFactory() else {
+            return meals
+        }
+
+        var hydrated: [MealRecord] = []
+        for var meal in meals {
+            if meal.localPhotoPath == nil, let storagePath = meal.photoStoragePath {
+                do {
+                    let data = try await storage.downloadMealPhoto(storagePath: storagePath)
+                    meal.localPhotoPath = saveLocalMealPhoto(data, mealId: meal.id)
+                } catch {
+                    mealSyncStatus = "Meal photos will finish syncing later"
+                }
+            }
+            hydrated.append(meal)
+        }
+        return hydrated
     }
 
     var todayMealTotals: DietaryTotals {
@@ -232,12 +349,39 @@ final class AppState: ObservableObject {
         do {
             coachSyncStatus = "Loading daily coaching"
             let coachService = try coachServiceFactory()
-            let generation = try await coachService.generateDailyCards(profile: profile, snapshot: healthSnapshot)
+            let trendContext = try? await healthService.fetchRecentTrends(days: 7)
+            let generation = try await coachService.generateDailyCards(
+                profile: profile,
+                snapshot: healthSnapshot,
+                trends: trendContext
+            )
             coachCards = generation.cards
             coachSyncStatus = "Daily coaching updated"
         } catch {
             coachSyncStatus = error.localizedDescription
         }
+    }
+
+    func signOut() async {
+        do {
+            let authService = try authServiceFactory()
+            try await authService.signOut()
+        } catch {
+            settingsSyncStatus = error.localizedDescription
+        }
+
+        hasCompletedOnboarding = false
+        authenticatedUser = nil
+        profile = .empty
+        userSettings = nil
+        mealRecords = []
+        latestCheckIn = nil
+        dietCoachResult = nil
+        workoutCoachResult = nil
+        coachCards = CoachCard.placeholderCards
+        healthSnapshot = .placeholder
+        healthTrends = .placeholder
+        healthDataState = .sample
     }
 }
 

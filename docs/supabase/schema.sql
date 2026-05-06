@@ -239,6 +239,21 @@ on public.meal_records for all
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
 
+insert into storage.buckets (id, name, public)
+values ('meal-photos', 'meal-photos', false)
+on conflict (id) do nothing;
+
+create policy "Users can manage their meal photos"
+on storage.objects for all
+using (
+  bucket_id = 'meal-photos'
+  and auth.uid()::text = (storage.foldername(name))[1]
+)
+with check (
+  bucket_id = 'meal-photos'
+  and auth.uid()::text = (storage.foldername(name))[1]
+);
+
 create policy "Users can manage their check ins"
 on public.check_ins for all
 using (auth.uid() = user_id)

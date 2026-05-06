@@ -32,6 +32,16 @@ protocol MealRecordSyncing {
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws
 }
 
+protocol MealPhotoStoring {
+    func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String
+    func downloadMealPhoto(storagePath: String) async throws -> Data
+}
+
+protocol UserSettingsSyncing {
+    func fetchSettings(for userId: UUID) async throws -> UserSettings?
+    func saveSettings(_ settings: UserSettings) async throws
+}
+
 protocol CheckInSyncing {
     func fetchLatestCheckIn(for userId: UUID) async throws -> CheckIn?
     func saveCheckIn(_ checkIn: CheckIn) async throws
@@ -49,10 +59,11 @@ protocol HealthServicing {
     func requestAuthorization() async throws
     func fetchTodaySnapshot() async throws -> HealthSnapshot
     func fetchRecentTrends(days: Int) async throws -> HealthTrendSummary
+    func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String]
 }
 
 protocol CoachServicing {
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration
+    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration
 }
 
 protocol MealEstimating {

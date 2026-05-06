@@ -14,10 +14,16 @@ struct MealEstimateResult: Codable, Equatable {
 struct MealRecord: Identifiable, Codable, Equatable {
     var id: UUID
     var capturedAt: Date
-    var photoPath: String?
+    var localPhotoPath: String?
+    var photoStoragePath: String?
     var rawEstimate: MealEstimateResult
     var finalUserEditedValues: MealEstimateResult
     var healthKitWriteStatus: HealthKitWriteStatus
+    var healthKitSampleIds: [String]
+
+    var displayPhotoPath: String? {
+        localPhotoPath
+    }
 }
 
 enum HealthKitWriteStatus: String, Codable {

@@ -43,6 +43,7 @@
 		100000000000000000000034 /* CoachingResultSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000037 /* CoachingResultSyncService.swift */; };
 		100000000000000000000035 /* CoachingResultService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000038 /* CoachingResultService.swift */; };
 		100000000000000000000036 /* EdgeCoachingResultService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000039 /* EdgeCoachingResultService.swift */; };
+		100000000000000000000037 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000040 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -59,17 +60,17 @@
 		200000000000000000000011 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		200000000000000000000012 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		200000000000000000000013 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
-		200000000000000000000014 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.xcconfig; sourceTree = SOURCE_ROOT; };
-		200000000000000000000015 /* Local.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.example.xcconfig; sourceTree = SOURCE_ROOT; };
+		200000000000000000000014 /* Config/Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.xcconfig; sourceTree = SOURCE_ROOT; };
+		200000000000000000000015 /* Config/Local.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Local.example.xcconfig; sourceTree = SOURCE_ROOT; };
 		200000000000000000000016 /* SupabaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseService.swift; sourceTree = "<group>"; };
 		200000000000000000000017 /* AuthenticatedUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedUser.swift; sourceTree = "<group>"; };
 		200000000000000000000018 /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
 		200000000000000000000019 /* ProfileSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000020 /* ImportantNotesSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportantNotesSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000021 /* AIContextSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIContextSyncService.swift; sourceTree = "<group>"; };
-		200000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = SOURCE_ROOT; };
+		200000000000000000000022 /* Config/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = SOURCE_ROOT; };
 		200000000000000000000023 /* HealthKitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitService.swift; sourceTree = "<group>"; };
-		200000000000000000000024 /* Velora.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Config/Velora.entitlements; sourceTree = SOURCE_ROOT; };
+		200000000000000000000024 /* Config/Velora.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Config/Velora.entitlements; sourceTree = SOURCE_ROOT; };
 		200000000000000000000025 /* CoachSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachSnapshot.swift; sourceTree = "<group>"; };
 		200000000000000000000026 /* CoachSnapshotSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachSnapshotSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000027 /* DailyCoachService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyCoachService.swift; sourceTree = "<group>"; };
@@ -85,6 +86,7 @@
 		200000000000000000000037 /* CoachingResultSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingResultSyncService.swift; sourceTree = "<group>"; };
 		200000000000000000000038 /* CoachingResultService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingResultService.swift; sourceTree = "<group>"; };
 		200000000000000000000039 /* EdgeCoachingResultService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeCoachingResultService.swift; sourceTree = "<group>"; };
+		200000000000000000000040 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -100,7 +102,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		16A717A51DB74DDCAD623F6 /* Velora */ = {
+		16A717A51DB74DDCAD623F6 = {
 			isa = PBXGroup;
 			children = (
 				200000000000000000000001 /* VeloraApp.swift */,
@@ -109,6 +111,7 @@
 				300000000000000000000002 /* Services */,
 				300000000000000000000003 /* ViewModels */,
 				300000000000000000000004 /* Views */,
+				200000000000000000000040 /* Assets.xcassets */,
 				300000000000000000000005 /* Config */,
 				CAD9D63E3EC942DB8C428C4 /* Products */,
 			);
@@ -178,10 +181,10 @@
 		300000000000000000000005 /* Config */ = {
 			isa = PBXGroup;
 			children = (
-				200000000000000000000022 /* Info.plist */,
-				200000000000000000000015 /* Local.example.xcconfig */,
-				200000000000000000000014 /* Local.xcconfig */,
-				200000000000000000000024 /* Velora.entitlements */,
+				200000000000000000000022 /* Config/Info.plist */,
+				200000000000000000000015 /* Config/Local.example.xcconfig */,
+				200000000000000000000014 /* Config/Local.xcconfig */,
+				200000000000000000000024 /* Config/Velora.entitlements */,
 			);
 			name = Config;
 			sourceTree = "<group>";
@@ -240,7 +243,7 @@
 				en,
 				Base,
 			);
-			mainGroup = 16A717A51DB74DDCAD623F6 /* Velora */;
+			mainGroup = 16A717A51DB74DDCAD623F6;
 			packageReferences = (
 				500000000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
@@ -258,6 +261,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				100000000000000000000037 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -309,6 +313,30 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		42BCC20E0A34407B8A39A297 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000014 /* Config/Local.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KBD474QF6Z;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.velora.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		7E198E8BCC1646639DC3DED4 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -370,6 +398,30 @@
 			};
 			name = Debug;
 		};
+		A834C7118EA84D59A0AD6495 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000014 /* Config/Local.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KBD474QF6Z;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.velora.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		BCF3EA7BBF71499ABDFDAB /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -424,71 +476,23 @@
 			};
 			name = Release;
 		};
-		A834C7118EA84D59A0AD6495 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Config/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.velora.ios;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		42BCC20E0A34407B8A39A297 /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 200000000000000000000014 /* Local.xcconfig */;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Config/Velora.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Config/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.velora.ios;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		D9D86A7DE7AE437A84E50E /* Build configuration list for PBXProject "Velora" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				7E198E8BCC1646639DC3DED4 /* Debug */,
-				BCF3EA7BBF71499ABDFDAB /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		8BA1670E729442B79BF6C06 /* Build configuration list for PBXNativeTarget "Velora" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A834C7118EA84D59A0AD6495 /* Debug */,
 				42BCC20E0A34407B8A39A297 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D9D86A7DE7AE437A84E50E /* Build configuration list for PBXProject "Velora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E198E8BCC1646639DC3DED4 /* Debug */,
+				BCF3EA7BBF71499ABDFDAB /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -79,3 +79,42 @@ enum CoachingTone: String, CaseIterable, Codable, Identifiable {
     var id: String { rawValue }
 }
 
+struct UserSettings: Codable, Equatable {
+    var userId: UUID
+    var selectedModel: String
+    var goal: TargetBodyDirection
+    var unitSystem: UnitSystem
+    var writebackConfirmationRequired: Bool
+    var syncEnabled: Bool
+    var lastCoachGenerationDate: Date?
+    var updatedAt: Date?
+
+    static func defaults(for userId: UUID, goal: TargetBodyDirection = .maintain) -> UserSettings {
+        UserSettings(
+            userId: userId,
+            selectedModel: "gpt-4o",
+            goal: goal,
+            unitSystem: .metric,
+            writebackConfirmationRequired: true,
+            syncEnabled: true,
+            lastCoachGenerationDate: nil,
+            updatedAt: nil
+        )
+    }
+}
+
+enum UnitSystem: String, CaseIterable, Codable, Identifiable {
+    case metric
+    case imperial
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .metric:
+            "Metric"
+        case .imperial:
+            "Imperial"
+        }
+    }
+}

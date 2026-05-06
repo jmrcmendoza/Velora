@@ -12,8 +12,8 @@ final class EdgeCoachService: CoachServicing {
         try self.init(supabaseService: SupabaseService())
     }
 
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot) async throws -> CoachGeneration {
-        let request = DailyCoachRequest(profile: profile, healthSnapshot: snapshot)
+    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration {
+        let request = DailyCoachRequest(profile: profile, healthSnapshot: snapshot, healthTrends: trends)
         let response: DailyCoachResponse = try await client.functions.invoke(
             "daily-coach",
             options: FunctionInvokeOptions(body: request)
@@ -29,10 +29,12 @@ final class EdgeCoachService: CoachServicing {
 private struct DailyCoachRequest: Encodable {
     var profile: ProfilePayload
     var healthSnapshot: HealthSnapshotPayload
+    var healthTrends: HealthTrendPayload?
 
-    init(profile: UserProfile, healthSnapshot: HealthSnapshot) {
+    init(profile: UserProfile, healthSnapshot: HealthSnapshot, healthTrends: HealthTrendSummary?) {
         self.profile = ProfilePayload(profile: profile)
         self.healthSnapshot = HealthSnapshotPayload(snapshot: healthSnapshot)
+        self.healthTrends = healthTrends.map(HealthTrendPayload.init)
     }
 }
 
@@ -72,6 +74,7 @@ private struct HealthSnapshotPayload: Encodable {
     var activeEnergyKcal: Double
     var exerciseMinutes: Int
     var sleepHours: Double?
+    var workouts: [WorkoutSummary]
     var bodyMassKg: Double?
     var dietaryTotals: DietaryTotals
 
@@ -81,8 +84,23 @@ private struct HealthSnapshotPayload: Encodable {
         activeEnergyKcal = snapshot.activeEnergyKcal
         exerciseMinutes = snapshot.exerciseMinutes
         sleepHours = snapshot.sleepHours
+        workouts = snapshot.workouts
         bodyMassKg = snapshot.bodyMassKg
         dietaryTotals = snapshot.dietaryTotals
+    }
+}
+
+private struct HealthTrendPayload: Encodable {
+    var steps: [HealthMetricTrendPoint]
+    var activeEnergy: [HealthMetricTrendPoint]
+    var exercise: [HealthMetricTrendPoint]
+    var sleep: [HealthMetricTrendPoint]
+
+    init(trends: HealthTrendSummary) {
+        steps = Array(trends.steps.suffix(7))
+        activeEnergy = Array(trends.activeEnergy.suffix(7))
+        exercise = Array(trends.exercise.suffix(7))
+        sleep = Array(trends.sleep.suffix(7))
     }
 }
 

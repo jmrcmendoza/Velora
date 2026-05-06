@@ -5,6 +5,7 @@ enum HealthKitServiceError: LocalizedError {
     case healthDataUnavailable
     case quantityTypeUnavailable(String)
     case authorizationFailed
+    case writeAuthorizationDenied
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,8 @@ enum HealthKitServiceError: LocalizedError {
             "Apple Health does not support \(name) on this device."
         case .authorizationFailed:
             "Velora could not connect to Apple Health."
+        case .writeAuthorizationDenied:
+            "Apple Health write access was not granted."
         }
     }
 }
@@ -65,19 +68,32 @@ final class HealthKitService: HealthServicing {
         async let fat = cumulativeQuantity(.dietaryFatTotal, unit: .gram(), start: startOfDay, end: now)
         async let bodyMass = latestQuantity(.bodyMass, unit: .gramUnit(with: .kilo))
         async let sleep = sleepHours(start: sleepStart, end: now)
+        async let workouts = workouts(start: startOfDay, end: now)
 
-        return try await HealthSnapshot(
+        let stepCount = (try? await steps) ?? 0
+        let activeEnergyKcal = (try? await activeEnergy) ?? 0
+        let exerciseMinutes = (try? await exercise) ?? 0
+        let caloriesKcal = (try? await calories) ?? 0
+        let proteinG = (try? await protein) ?? 0
+        let carbsG = (try? await carbs) ?? 0
+        let fatG = (try? await fat) ?? 0
+        let bodyMassKg = try? await bodyMass
+        let sleepHours = try? await sleep
+        let workoutSummaries = (try? await workouts) ?? []
+
+        return HealthSnapshot(
             date: now,
-            steps: Int(steps.rounded()),
-            activeEnergyKcal: activeEnergy,
-            exerciseMinutes: Int(exercise.rounded()),
-            sleepHours: sleep,
-            bodyMassKg: bodyMass,
+            steps: Int(stepCount.rounded()),
+            activeEnergyKcal: activeEnergyKcal,
+            exerciseMinutes: Int(exerciseMinutes.rounded()),
+            sleepHours: sleepHours,
+            workouts: workoutSummaries,
+            bodyMassKg: bodyMassKg,
             dietaryTotals: DietaryTotals(
-                caloriesKcal: calories,
-                proteinG: protein,
-                carbsG: carbs,
-                fatG: fat
+                caloriesKcal: caloriesKcal,
+                proteinG: proteinG,
+                carbsG: carbsG,
+                fatG: fatG
             )
         )
     }
@@ -97,12 +113,58 @@ final class HealthKitService: HealthServicing {
         async let exercise = dailyCumulativeQuantities(.appleExerciseTime, unit: .minute(), start: start, end: end)
         async let sleep = dailySleepHours(start: start, end: end)
 
-        return try await HealthTrendSummary(
-            steps: steps,
-            activeEnergy: activeEnergy,
-            exercise: exercise,
-            sleep: sleep
+        return HealthTrendSummary(
+            steps: (try? await steps) ?? Self.emptyTrendPoints(days: dayCount, calendar: calendar),
+            activeEnergy: (try? await activeEnergy) ?? Self.emptyTrendPoints(days: dayCount, calendar: calendar),
+            exercise: (try? await exercise) ?? Self.emptyTrendPoints(days: dayCount, calendar: calendar),
+            sleep: (try? await sleep) ?? Self.emptyTrendPoints(days: dayCount, calendar: calendar)
         )
+    }
+
+    private static func emptyTrendPoints(days: Int, calendar: Calendar) -> [HealthMetricTrendPoint] {
+        let today = calendar.startOfDay(for: .now)
+        return (0..<days).map { index in
+            let date = calendar.date(byAdding: .day, value: index - days + 1, to: today) ?? today
+            return HealthMetricTrendPoint(date: date, value: 0)
+        }
+    }
+
+    func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String] {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            throw HealthKitServiceError.healthDataUnavailable
+        }
+
+        let shareTypes = try nutritionShareTypes()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            healthStore.requestAuthorization(toShare: shareTypes, read: nil) { success, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: HealthKitServiceError.writeAuthorizationDenied)
+                }
+            }
+        }
+
+        let samples = try nutritionSamples(for: values, at: date)
+        guard !samples.isEmpty else {
+            return []
+        }
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            healthStore.save(samples) { success, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: HealthKitServiceError.authorizationFailed)
+                }
+            }
+        }
+
+        return samples.map { $0.uuid.uuidString }
     }
 
     private func healthReadTypes() throws -> Set<HKObjectType> {
@@ -119,6 +181,52 @@ final class HealthKitService: HealthServicing {
         types.insert(HKObjectType.categoryType(forIdentifier: .sleepAnalysis)!)
         types.insert(HKObjectType.workoutType())
         return types
+    }
+
+    private func nutritionShareTypes() throws -> Set<HKSampleType> {
+        try Set(NutritionWriteIdentifier.allCases.map { identifier in
+            guard let quantityType = HKObjectType.quantityType(forIdentifier: identifier.rawValue) else {
+                throw HealthKitServiceError.quantityTypeUnavailable(identifier.displayName)
+            }
+            return quantityType
+        })
+    }
+
+    private func nutritionSamples(for values: MealEstimateResult, at date: Date) throws -> [HKQuantitySample] {
+        try [
+            nutritionSample(.dietaryEnergyConsumed, value: values.caloriesKcal, unit: .kilocalorie(), date: date),
+            nutritionSample(.dietaryProtein, value: values.proteinG, unit: .gram(), date: date),
+            nutritionSample(.dietaryCarbohydrates, value: values.carbsG, unit: .gram(), date: date),
+            nutritionSample(.dietaryFatTotal, value: values.fatG, unit: .gram(), date: date)
+        ].compactMap { $0 }
+    }
+
+    private func nutritionSample(
+        _ identifier: HKQuantityTypeIdentifier,
+        value: Double,
+        unit: HKUnit,
+        date: Date
+    ) throws -> HKQuantitySample? {
+        guard value > 0 else {
+            return nil
+        }
+
+        guard let quantityType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+            throw HealthKitServiceError.quantityTypeUnavailable(identifier.rawValue)
+        }
+
+        let metadata: [String: Any] = [
+            HKMetadataKeyWasUserEntered: true,
+            "VeloraMealWriteback": true
+        ]
+
+        return HKQuantitySample(
+            type: quantityType,
+            quantity: HKQuantity(unit: unit, doubleValue: value),
+            start: date,
+            end: date,
+            metadata: metadata
+        )
     }
 
     private func cumulativeQuantity(
@@ -320,6 +428,40 @@ final class HealthKitService: HealthServicing {
             healthStore.execute(query)
         }
     }
+
+    private func workouts(start: Date, end: Date) async throws -> [WorkoutSummary] {
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
+
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: HKObjectType.workoutType(),
+                predicate: predicate,
+                limit: 12,
+                sortDescriptors: [sort]
+            ) { _, samples, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+
+                let workouts = (samples as? [HKWorkout] ?? []).map { workout in
+                    WorkoutSummary(
+                        id: workout.uuid.uuidString,
+                        startedAt: workout.startDate,
+                        endedAt: workout.endDate,
+                        activityName: workout.workoutActivityType.veloraDisplayName,
+                        durationMinutes: Int((workout.duration / 60).rounded()),
+                        activeEnergyKcal: workout.totalEnergyBurned?.doubleValue(for: .kilocalorie())
+                    )
+                }
+
+                continuation.resume(returning: workouts)
+            }
+
+            healthStore.execute(query)
+        }
+    }
 }
 
 private enum HealthQuantityIdentifier: CaseIterable {
@@ -371,6 +513,64 @@ private enum HealthQuantityIdentifier: CaseIterable {
             "Fat"
         case .bodyMass:
             "Body Mass"
+        }
+    }
+}
+
+private enum NutritionWriteIdentifier: CaseIterable {
+    case dietaryEnergyConsumed
+    case dietaryProtein
+    case dietaryCarbohydrates
+    case dietaryFatTotal
+
+    var rawValue: HKQuantityTypeIdentifier {
+        switch self {
+        case .dietaryEnergyConsumed:
+            .dietaryEnergyConsumed
+        case .dietaryProtein:
+            .dietaryProtein
+        case .dietaryCarbohydrates:
+            .dietaryCarbohydrates
+        case .dietaryFatTotal:
+            .dietaryFatTotal
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .dietaryEnergyConsumed:
+            "Dietary Energy"
+        case .dietaryProtein:
+            "Protein"
+        case .dietaryCarbohydrates:
+            "Carbohydrates"
+        case .dietaryFatTotal:
+            "Fat"
+        }
+    }
+}
+
+private extension HKWorkoutActivityType {
+    var veloraDisplayName: String {
+        switch self {
+        case .running:
+            "Run"
+        case .walking:
+            "Walk"
+        case .cycling:
+            "Cycling"
+        case .traditionalStrengthTraining:
+            "Strength Training"
+        case .functionalStrengthTraining:
+            "Functional Strength"
+        case .yoga:
+            "Yoga"
+        case .highIntensityIntervalTraining:
+            "HIIT"
+        case .swimming:
+            "Swim"
+        default:
+            "Workout"
         }
     }
 }

@@ -63,8 +63,17 @@ struct MealReviewView: View {
     var onFinished: () -> Void
 
     @State private var mealDetails = ""
+    @State private var estimate: MealEstimateResult?
+    @State private var reviewedMealName = ""
+    @State private var reviewedServings = ""
+    @State private var reviewedCalories = ""
+    @State private var reviewedProtein = ""
+    @State private var reviewedCarbs = ""
+    @State private var reviewedFat = ""
+    @State private var shouldWriteToAppleHealth = false
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var isEstimating = false
 
     var body: some View {
         NavigationStack {
@@ -72,6 +81,10 @@ struct MealReviewView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     mealPhoto
                     detailsEditor
+                    if let estimate {
+                        nutritionReview(estimate: estimate)
+                        healthWritebackToggle
+                    }
 
                     if let errorMessage {
                         Text(errorMessage)
@@ -82,22 +95,26 @@ struct MealReviewView: View {
 
                     Button {
                         Task {
-                            await saveMeal()
+                            if estimate == nil {
+                                await estimateMeal()
+                            } else {
+                                await saveMeal()
+                            }
                         }
                     } label: {
                         HStack {
                             Spacer()
-                            if isSaving {
+                            if isSaving || isEstimating {
                                 ProgressView()
                                     .tint(.white)
                             } else {
-                                Text("Save Meal")
+                                Text(estimate == nil ? "Estimate Meal" : "Save Meal")
                             }
                             Spacer()
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(isSaving)
+                    .disabled(isSaving || isEstimating)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 24)
@@ -120,6 +137,9 @@ struct MealReviewView: View {
                     .foregroundStyle(BrandColors.violet)
                 }
             }
+            .onAppear {
+                shouldWriteToAppleHealth = !(appState.userSettings?.writebackConfirmationRequired ?? true)
+            }
         }
     }
 
@@ -137,7 +157,7 @@ struct MealReviewView: View {
     }
 
     private var detailsEditor: some View {
-        SectionPanel(title: "Meal details", subtitle: "Add anything you know about the meal before saving.") {
+        SectionPanel(title: "Meal details", subtitle: "Add anything you know so Velora can estimate more accurately.") {
             TextEditor(text: $mealDetails)
                 .frame(minHeight: 150)
                 .scrollContentBackground(.hidden)
@@ -151,12 +171,103 @@ struct MealReviewView: View {
         }
     }
 
-    private func saveMeal() async {
+    private func nutritionReview(estimate: MealEstimateResult) -> some View {
+        SectionPanel(title: "Nutrition review", subtitle: "Adjust the estimate before saving. These reviewed numbers become your meal record.") {
+            VStack(spacing: 12) {
+                TextField("Meal name", text: $reviewedMealName)
+                    .fieldStyle()
+                TextField("Servings", text: $reviewedServings)
+                    .fieldStyle()
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    nutritionField("Calories", text: $reviewedCalories, suffix: "kcal")
+                    nutritionField("Protein", text: $reviewedProtein, suffix: "g")
+                    nutritionField("Carbs", text: $reviewedCarbs, suffix: "g")
+                    nutritionField("Fat", text: $reviewedFat, suffix: "g")
+                }
+
+                if !estimate.assumptions.isEmpty {
+                    Text(estimate.assumptions.joined(separator: " "))
+                        .font(.footnote)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func nutritionField(_ title: String, text: Binding<String>, suffix: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+            HStack(spacing: 6) {
+                TextField(title, text: text)
+                    .keyboardType(.decimalPad)
+                Text(suffix)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.58))
+            }
+            .fieldStyle()
+        }
+    }
+
+    private var healthWritebackToggle: some View {
+        SectionPanel(title: "Apple Health", subtitle: healthWritebackSubtitle) {
+            Toggle(isOn: $shouldWriteToAppleHealth) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Save nutrition to Apple Health")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(BrandColors.charcoal)
+                    Text("Calories, protein, carbs, and fat")
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                }
+            }
+            .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
+        }
+    }
+
+    private var healthWritebackSubtitle: String {
+        if appState.userSettings?.writebackConfirmationRequired == false {
+            return "Settings allow automatic writeback, but you can still turn it off for this meal."
+        }
+
+        return "Velora will only write the reviewed nutrition after you turn this on."
+    }
+
+    private func estimateMeal() async {
         errorMessage = nil
 
         let details = mealDetails.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !details.isEmpty else {
-            errorMessage = "Add a few meal details before saving."
+            errorMessage = "Add a few meal details before estimating."
+            return
+        }
+
+        isEstimating = true
+        defer { isEstimating = false }
+
+        do {
+            let estimate = try await appState.estimateReviewedMeal(imageData: imageData, details: details)
+            self.estimate = estimate
+            applyEstimateToForm(estimate)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveMeal() async {
+        errorMessage = nil
+
+        guard let estimate else {
+            await estimateMeal()
+            return
+        }
+
+        guard let reviewedValues else {
+            errorMessage = "Check the nutrition numbers before saving."
             return
         }
 
@@ -164,11 +275,56 @@ struct MealReviewView: View {
         defer { isSaving = false }
 
         do {
-            try await appState.saveReviewedMeal(imageData: imageData, details: details)
+            try await appState.saveReviewedMeal(
+                imageData: imageData,
+                estimate: estimate,
+                reviewedValues: reviewedValues,
+                writeToAppleHealth: shouldWriteToAppleHealth
+            )
             onFinished()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private var reviewedValues: MealEstimateResult? {
+        guard
+            let calories = Double(reviewedCalories),
+            let protein = Double(reviewedProtein),
+            let carbs = Double(reviewedCarbs),
+            let fat = Double(reviewedFat)
+        else {
+            return nil
+        }
+
+        return MealEstimateResult(
+            mealName: reviewedMealName.trimmingCharacters(in: .whitespacesAndNewlines),
+            servingsText: reviewedServings.trimmingCharacters(in: .whitespacesAndNewlines),
+            caloriesKcal: calories,
+            proteinG: protein,
+            carbsG: carbs,
+            fatG: fat,
+            confidence: estimate?.confidence ?? 0,
+            assumptions: estimate?.assumptions ?? []
+        )
+    }
+
+    private func applyEstimateToForm(_ estimate: MealEstimateResult) {
+        reviewedMealName = estimate.mealName
+        reviewedServings = estimate.servingsText
+        reviewedCalories = formattedNumber(estimate.caloriesKcal)
+        reviewedProtein = formattedNumber(estimate.proteinG)
+        reviewedCarbs = formattedNumber(estimate.carbsG)
+        reviewedFat = formattedNumber(estimate.fatG)
+    }
+
+    private func formattedNumber(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }
 

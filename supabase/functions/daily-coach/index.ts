@@ -23,6 +23,14 @@ type DailyCoachRequest = {
     activeEnergyKcal: number;
     exerciseMinutes: number;
     sleepHours?: number | null;
+    workouts?: Array<{
+      id: string;
+      startedAt: string;
+      endedAt: string;
+      activityName: string;
+      durationMinutes: number;
+      activeEnergyKcal?: number | null;
+    }>;
     bodyMassKg?: number | null;
     dietaryTotals: {
       caloriesKcal: number;
@@ -31,6 +39,12 @@ type DailyCoachRequest = {
       fatG: number;
     };
   };
+  healthTrends?: {
+    steps: Array<{ date: string; value: number }>;
+    activeEnergy: Array<{ date: string; value: number }>;
+    exercise: Array<{ date: string; value: number }>;
+    sleep: Array<{ date: string; value: number }>;
+  } | null;
 };
 
 type DailyCoachResponse = {
@@ -120,6 +134,7 @@ Deno.serve(async (req: Request) => {
               text: [
                 "You are Velora, a calm personal wellness coach.",
                 "Create practical daily wellness coaching cards from user profile and health data.",
+                "Use the 7-day trend window when present to explain why the guidance fits today.",
                 "Do not diagnose, treat, or make medical claims.",
                 "Keep guidance supportive, specific, and easy to follow today.",
               ].join("\n"),
