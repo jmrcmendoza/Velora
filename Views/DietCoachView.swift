@@ -9,13 +9,7 @@ struct DietCoachView: View {
     }
 
     private var insights: [DietCoachInsight] {
-        DietCoachInsight.generate(
-            profile: appState.profile,
-            meals: appState.mealRecords,
-            totals: totals,
-            latestCheckIn: appState.latestCheckIn,
-            healthSnapshot: appState.healthSnapshot
-        )
+        appState.dietCoachResult?.insights ?? []
     }
 
     private var mealSubtitle: String {
@@ -48,6 +42,9 @@ struct DietCoachView: View {
             .background(BrandBackground())
             .navigationTitle("Diet Coach")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                await appState.refreshDietCoachResult()
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") {
@@ -72,7 +69,7 @@ struct DietCoachView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(BrandColors.evergreen)
 
-                Text("Built from your goal, saved meals, Health data, and saved workout context. AI is off for this pass, so these suggestions do not use tokens.")
+                Text("Built from your goal, saved meals, Health data, and workout readiness. Velora reuses today's saved guidance instead of calling AI every time.")
                     .font(.callout)
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.74))
@@ -109,7 +106,7 @@ struct DietCoachView: View {
             MetricRow(label: "Steps", value: appState.healthSnapshot.steps.formatted())
 
             if let checkIn = appState.latestCheckIn {
-                MetricRow(label: "Workout context", value: checkIn.summaryText)
+                MetricRow(label: "Workout readiness", value: checkIn.summaryText)
                 if !checkIn.notes.isEmpty {
                     Text(checkIn.notes)
                         .font(.footnote)
@@ -118,7 +115,7 @@ struct DietCoachView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text("Workout context lets the coach adjust for energy, soreness, and available time.")
+                Text("Workout readiness lets the coach adjust for energy, soreness, and available time.")
                     .font(.footnote)
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.66))
@@ -133,8 +130,15 @@ struct DietCoachView: View {
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(BrandColors.charcoal)
 
-            ForEach(insights) { insight in
-                DietCoachInsightCard(insight: insight)
+            if insights.isEmpty {
+                SectionPanel(title: "Loading", subtitle: appState.dietCoachResultStatus) {
+                    ProgressView()
+                        .tint(BrandColors.violet)
+                }
+            } else {
+                ForEach(insights) { insight in
+                    DietCoachInsightCard(insight: insight)
+                }
             }
         }
     }
@@ -148,7 +152,7 @@ private struct DietCoachInsightCard: View {
             HStack(alignment: .top, spacing: 12) {
                 BrandIconBadge(
                     systemImage: insight.systemImage,
-                    foregroundColor: insight.badgeForegroundColor,
+                    foregroundColor: insight.tone == .attention ? BrandColors.evergreen : .white,
                     backgroundColor: insight.badgeBackgroundColor
                 )
 
@@ -178,24 +182,7 @@ private struct DietCoachInsightCard: View {
     }
 }
 
-private struct DietCoachInsight: Identifiable, Equatable {
-    enum Tone: Equatable {
-        case steady
-        case attention
-        case positive
-    }
-
-    var id = UUID()
-    var title: String
-    var summary: String
-    var action: String
-    var systemImage: String
-    var tone: Tone
-
-    var badgeForegroundColor: Color {
-        tone == .attention ? BrandColors.evergreen : .white
-    }
-
+private extension DietCoachInsight {
     var badgeBackgroundColor: Color {
         switch tone {
         case .steady:
@@ -204,134 +191,6 @@ private struct DietCoachInsight: Identifiable, Equatable {
             BrandColors.gold.opacity(0.32)
         case .positive:
             BrandColors.violet
-        }
-    }
-
-    static func generate(
-        profile: UserProfile,
-        meals: [MealRecord],
-        totals: DietaryTotals,
-        latestCheckIn: CheckIn?,
-        healthSnapshot: HealthSnapshot
-    ) -> [DietCoachInsight] {
-        var insights: [DietCoachInsight] = []
-
-        if meals.isEmpty {
-            insights.append(
-                DietCoachInsight(
-                    title: "Start with one real meal",
-                    summary: "There are no saved meals for today yet, so the coach is using Health data and your profile as the starting point.",
-                    action: "Scan your next meal and add what you know. After saving, this screen can speak to today's actual food.",
-                    systemImage: "camera.fill",
-                    tone: .attention
-                )
-            )
-        }
-
-        if totals.proteinG > 0 && totals.proteinG < 60 {
-            insights.append(
-                DietCoachInsight(
-                    title: "Add a protein anchor",
-                    summary: "Protein is still light today at \(Int(totals.proteinG)) g, which can make hunger harder to manage later.",
-                    action: "For the next meal, choose one clear protein source first, then build the plate around it.",
-                    systemImage: "bolt.heart.fill",
-                    tone: .attention
-                )
-            )
-        } else if totals.proteinG >= 60 {
-            insights.append(
-                DietCoachInsight(
-                    title: "Protein is on track",
-                    summary: "You have logged about \(Int(totals.proteinG)) g of protein today, which gives the rest of the day a steady base.",
-                    action: "Keep the next choice simple: protein, fiber, and enough carbs if you still have activity ahead.",
-                    systemImage: "checkmark.seal.fill",
-                    tone: .positive
-                )
-            )
-        }
-
-        if let latestCheckIn {
-            if latestCheckIn.energyLevel <= 2 {
-                insights.append(
-                    DietCoachInsight(
-                        title: "Keep food easy on low energy",
-                        summary: "Your saved workout context has energy at \(latestCheckIn.energyLevel)/5, so complicated meal choices may feel heavier than usual.",
-                        action: "Pick a simple protein-forward meal or snack you already know works.",
-                        systemImage: "clock.badge.checkmark",
-                        tone: .attention
-                    )
-                )
-            }
-
-            if latestCheckIn.sorenessLevel >= 4 {
-                insights.append(
-                    DietCoachInsight(
-                        title: "Support recovery",
-                        summary: "Soreness is high in your workout context, so recovery matters today.",
-                        action: "Make the next meal steady: protein, carbs, fluids, and enough total food to recover.",
-                        systemImage: "leaf.fill",
-                        tone: .steady
-                    )
-                )
-            }
-        }
-
-        insights.append(goalInsight(for: profile.targetBodyDirection, totals: totals, healthSnapshot: healthSnapshot))
-
-        if !profile.dietaryRestrictions.isEmpty || !profile.dietaryPreferences.isEmpty {
-            let preferences = (profile.dietaryPreferences + profile.dietaryRestrictions).joined(separator: ", ")
-            insights.append(
-                DietCoachInsight(
-                    title: "Respect your food rules",
-                    summary: "Your profile includes: \(preferences).",
-                    action: "Use those as guardrails for suggestions and meal reviews, especially once AI coaching is enabled.",
-                    systemImage: "slider.horizontal.3",
-                    tone: .steady
-                )
-            )
-        }
-
-        return Array(insights.prefix(4))
-    }
-
-    private static func goalInsight(
-        for goal: TargetBodyDirection,
-        totals: DietaryTotals,
-        healthSnapshot: HealthSnapshot
-    ) -> DietCoachInsight {
-        switch goal {
-        case .leaner:
-            return DietCoachInsight(
-                title: "Keep the plate calm",
-                summary: "Your goal is to get leaner, so today's best move is steady control instead of aggressive restriction.",
-                action: "Prioritize protein and vegetables next, then keep starch and fats intentional.",
-                systemImage: "scalemass.fill",
-                tone: .steady
-            )
-        case .buildMuscle:
-            return DietCoachInsight(
-                title: "Fuel muscle gain cleanly",
-                summary: "Your goal is to build muscle, and you have \(healthSnapshot.exerciseMinutes) exercise minutes logged today.",
-                action: "Pair protein with carbs around training or your next active window.",
-                systemImage: "figure.strengthtraining.traditional",
-                tone: .steady
-            )
-        case .maintain:
-            return DietCoachInsight(
-                title: "Maintain without overcorrecting",
-                summary: "Your goal is maintenance, so the coach is looking for rhythm more than strict restriction.",
-                action: "Choose a balanced next meal and avoid compensating too hard for earlier choices.",
-                systemImage: "equal.circle.fill",
-                tone: .steady
-            )
-        case .performance:
-            return DietCoachInsight(
-                title: "Support performance",
-                summary: "Your goal is fitness performance, and today's steps are at \(healthSnapshot.steps.formatted()).",
-                action: "Do not let the next meal get too light if you still want energy for movement later.",
-                systemImage: "flame.fill",
-                tone: .steady
-            )
         }
     }
 }

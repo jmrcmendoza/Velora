@@ -25,7 +25,7 @@ struct WorkoutCoachView: View {
     }
 
     private var workoutPlan: WorkoutPlan {
-        WorkoutPlan.recommendation(
+        appState.workoutCoachResult?.plan ?? CoachingResultService.localWorkoutPlan(
             energyLevel: Int(energyLevel),
             sorenessLevel: Int(sorenessLevel),
             availableMinutes: Int(availableMinutes),
@@ -97,6 +97,11 @@ struct WorkoutCoachView: View {
             .onAppear {
                 applyLatestWorkoutContext()
             }
+            .task {
+                if hasSavedWorkoutContextToday {
+                    await appState.refreshWorkoutCoachResult()
+                }
+            }
         }
     }
 
@@ -154,7 +159,7 @@ struct WorkoutCoachView: View {
     }
 
     private var workoutRoutine: some View {
-        SectionPanel(title: hasSavedWorkoutContextToday ? "Today's workout" : "Workout preview", subtitle: hasSavedWorkoutContextToday ? "Ready for today." : "Local preview. AI is not called here.") {
+        SectionPanel(title: hasSavedWorkoutContextToday ? "Today's workout" : "Workout preview", subtitle: hasSavedWorkoutContextToday ? appState.workoutCoachResultStatus : "Local preview. AI is not called here.") {
             if hasSavedWorkoutContextToday {
                 MetricRow(label: "Readiness", value: "Energy \(Int(energyLevel))/5, soreness \(Int(sorenessLevel))/5")
                 MetricRow(label: "Time", value: "\(Int(availableMinutes)) min")
@@ -204,10 +209,15 @@ struct WorkoutCoachView: View {
                 Divider()
                     .overlay(BrandColors.sage.opacity(0.45))
 
-                VStack(alignment: .leading, spacing: 12) {
-                    WorkoutRoutineRow(title: "Warm up", detail: workoutPlan.warmup)
-                    WorkoutRoutineRow(title: "Main work", detail: workoutPlan.mainWork)
-                    WorkoutRoutineRow(title: "Cool down", detail: workoutPlan.cooldown)
+                if appState.workoutCoachResult == nil {
+                    ProgressView()
+                        .tint(BrandColors.violet)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        WorkoutRoutineRow(title: "Warm up", detail: workoutPlan.warmup)
+                        WorkoutRoutineRow(title: "Main work", detail: workoutPlan.mainWork)
+                        WorkoutRoutineRow(title: "Cool down", detail: workoutPlan.cooldown)
+                    }
                 }
             }
         }
@@ -272,93 +282,9 @@ struct WorkoutCoachView: View {
         do {
             try await appState.saveCheckIn(checkIn)
             didSaveContext = true
+            await appState.refreshWorkoutCoachResult()
         } catch {
             errorMessage = error.localizedDescription
-        }
-    }
-}
-
-private struct WorkoutPlan {
-    var title: String
-    var summary: String
-    var action: String
-    var warmup: String
-    var mainWork: String
-    var cooldown: String
-    var systemImage: String
-
-    static func recommendation(
-        energyLevel: Int,
-        sorenessLevel: Int,
-        availableMinutes: Int,
-        goal: TargetBodyDirection,
-        exerciseMinutesToday: Int
-    ) -> WorkoutPlan {
-        if availableMinutes < 15 {
-            return WorkoutPlan(
-                title: "Micro session",
-                summary: "You have a small workout window, so the useful move is consistency, not a full routine.",
-                action: "Do 8 to 12 minutes: warm up, one strength circuit, then stop cleanly.",
-                warmup: "2 minutes easy movement.",
-                mainWork: "6 to 8 minutes of squats, push-ups, and rows or band pulls.",
-                cooldown: "1 to 2 minutes slow breathing and gentle stretching.",
-                systemImage: "timer"
-            )
-        }
-
-        if energyLevel <= 2 || sorenessLevel >= 4 {
-            return WorkoutPlan(
-                title: "Recovery-first workout",
-                summary: "Energy or soreness suggests a lighter day. This keeps momentum without forcing intensity.",
-                action: "Choose mobility, an easy walk, or light zone 2 work. Keep effort conversational.",
-                warmup: "5 minutes easy walking or gentle cycling.",
-                mainWork: "15 to 25 minutes easy cardio or mobility work with no hard sets.",
-                cooldown: "5 minutes stretching the sore areas lightly.",
-                systemImage: "figure.cooldown"
-            )
-        }
-
-        switch goal {
-        case .buildMuscle:
-            return WorkoutPlan(
-                title: "Strength focus",
-                summary: "Your goal supports a strength session today, and your readiness looks workable.",
-                action: "Prioritize compound movements, leave a little energy in reserve, and keep form crisp.",
-                warmup: "5 to 8 minutes light cardio plus ramp-up sets.",
-                mainWork: "3 strength movements for 3 sets each, staying 1 to 2 reps shy of failure.",
-                cooldown: "3 to 5 minutes easy walking and mobility.",
-                systemImage: "figure.strengthtraining.traditional"
-            )
-        case .leaner:
-            return WorkoutPlan(
-                title: "Strength plus easy finish",
-                summary: "For getting leaner, the best session is one you can recover from and repeat.",
-                action: "Use a short strength block, then add easy walking if time allows.",
-                warmup: "5 minutes brisk walking and dynamic mobility.",
-                mainWork: "20 to 30 minutes full-body strength, then easy walking if time remains.",
-                cooldown: "3 minutes slow breathing and light stretching.",
-                systemImage: "figure.walk"
-            )
-        case .performance:
-            return WorkoutPlan(
-                title: "Performance practice",
-                summary: "You have \(exerciseMinutesToday) exercise minutes logged today, so keep the work intentional.",
-                action: "Pick the main skill or lift first, then use accessories only if time and energy still feel good.",
-                warmup: "8 minutes movement prep specific to today's skill.",
-                mainWork: "Practice the main lift, run, or skill first, then add 1 to 2 supporting blocks.",
-                cooldown: "5 minutes easy movement and notes on how it felt.",
-                systemImage: "flame.fill"
-            )
-        case .maintain:
-            return WorkoutPlan(
-                title: "Balanced session",
-                summary: "Maintenance calls for steady work that fits your day without needing a dramatic push.",
-                action: "Do a moderate full-body session or a brisk walk with a few mobility drills.",
-                warmup: "5 minutes easy movement.",
-                mainWork: "20 to 35 minutes moderate full-body work or a brisk walk.",
-                cooldown: "3 to 5 minutes mobility for hips, back, and shoulders.",
-                systemImage: "equal.circle.fill"
-            )
         }
     }
 }

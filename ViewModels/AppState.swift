@@ -13,25 +13,32 @@ final class AppState: ObservableObject {
     @Published var mealSyncStatus = "Meals ready"
     @Published var latestCheckIn: CheckIn?
     @Published var checkInSyncStatus = "Workout context ready"
+    @Published var dietCoachResult: DietCoachResult?
+    @Published var dietCoachResultStatus = "Diet Coach ready"
+    @Published var workoutCoachResult: WorkoutCoachResult?
+    @Published var workoutCoachResultStatus = "Workout ready"
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
     private let mealEstimatingFactory: () throws -> MealEstimating
     private let checkInSyncFactory: () throws -> CheckInSyncing
+    private let coachingResultFactory: () throws -> CoachingResultGenerating
 
     init(
         healthService: HealthServicing = HealthKitService(),
         coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() },
         mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
         mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
-        checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() }
+        checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() },
+        coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
         self.mealRecordSyncFactory = mealRecordSyncFactory
         self.mealEstimatingFactory = mealEstimatingFactory
         self.checkInSyncFactory = checkInSyncFactory
+        self.coachingResultFactory = coachingResultFactory
     }
 
     func completeOnboarding(with profile: UserProfile, user: AuthenticatedUser) {
@@ -142,6 +149,49 @@ final class AppState: ObservableObject {
         try await checkInSync.saveCheckIn(checkIn)
         latestCheckIn = checkIn
         checkInSyncStatus = "Workout context saved"
+        workoutCoachResult = nil
+        workoutCoachResultStatus = "Workout ready"
+    }
+
+    func refreshDietCoachResult() async {
+        guard let authenticatedUser else {
+            return
+        }
+
+        do {
+            dietCoachResultStatus = "Loading Diet Coach"
+            let service = try coachingResultFactory()
+            dietCoachResult = try await service.generateDietResult(
+                userId: authenticatedUser.id,
+                profile: profile,
+                healthSnapshot: healthSnapshot,
+                meals: mealRecords,
+                latestCheckIn: latestCheckIn
+            )
+            dietCoachResultStatus = dietCoachResult?.model == "local-rules-v1" ? "Local guidance ready" : "AI guidance ready"
+        } catch {
+            dietCoachResultStatus = error.localizedDescription
+        }
+    }
+
+    func refreshWorkoutCoachResult() async {
+        guard let authenticatedUser, let latestCheckIn else {
+            return
+        }
+
+        do {
+            workoutCoachResultStatus = "Loading workout"
+            let service = try coachingResultFactory()
+            workoutCoachResult = try await service.generateWorkoutResult(
+                userId: authenticatedUser.id,
+                profile: profile,
+                healthSnapshot: healthSnapshot,
+                latestCheckIn: latestCheckIn
+            )
+            workoutCoachResultStatus = workoutCoachResult?.model == "local-rules-v1" ? "Local workout ready" : "AI workout ready"
+        } catch {
+            workoutCoachResultStatus = error.localizedDescription
+        }
     }
 
     func refreshDailyCoach() async {
