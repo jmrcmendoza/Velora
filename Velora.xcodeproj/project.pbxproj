@@ -37,7 +37,8 @@
 		100000000000000000000028 /* EdgeMealEstimationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000031 /* EdgeMealEstimationService.swift */; };
 		100000000000000000000029 /* CheckIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000032 /* CheckIn.swift */; };
 		100000000000000000000030 /* CheckInSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000033 /* CheckInSyncService.swift */; };
-		100000000000000000000031 /* CheckInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000034 /* CheckInView.swift */; };
+		100000000000000000000031 /* WorkoutCoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000034 /* WorkoutCoachView.swift */; };
+		100000000000000000000032 /* DietCoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000035 /* DietCoachView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -74,7 +75,8 @@
 		200000000000000000000031 /* EdgeMealEstimationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeMealEstimationService.swift; sourceTree = "<group>"; };
 		200000000000000000000032 /* CheckIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckIn.swift; sourceTree = "<group>"; };
 		200000000000000000000033 /* CheckInSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInSyncService.swift; sourceTree = "<group>"; };
-		200000000000000000000034 /* CheckInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInView.swift; sourceTree = "<group>"; };
+		200000000000000000000034 /* WorkoutCoachView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutCoachView.swift; sourceTree = "<group>"; };
+		200000000000000000000035 /* DietCoachView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DietCoachView.swift; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -152,10 +154,11 @@
 			isa = PBXGroup;
 			children = (
 				200000000000000000000012 /* Components.swift */,
-				200000000000000000000034 /* CheckInView.swift */,
+				200000000000000000000035 /* DietCoachView.swift */,
 				200000000000000000000030 /* MealReviewView.swift */,
 				200000000000000000000010 /* OnboardingView.swift */,
 				200000000000000000000011 /* TodayView.swift */,
+				200000000000000000000034 /* WorkoutCoachView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -282,7 +285,8 @@
 				100000000000000000000028 /* EdgeMealEstimationService.swift in Sources */,
 				100000000000000000000029 /* CheckIn.swift in Sources */,
 				100000000000000000000030 /* CheckInSyncService.swift in Sources */,
-				100000000000000000000031 /* CheckInView.swift in Sources */,
+				100000000000000000000031 /* WorkoutCoachView.swift in Sources */,
+				100000000000000000000032 /* DietCoachView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

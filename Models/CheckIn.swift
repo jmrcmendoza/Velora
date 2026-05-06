@@ -28,6 +28,6 @@ extension CheckIn {
     }
 
     var summaryText: String {
-        "Energy \(energyLevel)/5, hunger \(hungerLevel)/5, \(availableMinutes) min available"
+        "Energy \(energyLevel)/5, soreness \(sorenessLevel)/5, \(availableMinutes) min available"
     }
 }

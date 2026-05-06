@@ -12,7 +12,7 @@ final class AppState: ObservableObject {
     @Published var mealRecords: [MealRecord] = []
     @Published var mealSyncStatus = "Meals ready"
     @Published var latestCheckIn: CheckIn?
-    @Published var checkInSyncStatus = "Check-In ready"
+    @Published var checkInSyncStatus = "Workout context ready"
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
@@ -128,10 +128,10 @@ final class AppState: ObservableObject {
         }
 
         do {
-            checkInSyncStatus = "Loading Check-In"
+            checkInSyncStatus = "Loading workout context"
             let checkInSync = try checkInSyncFactory()
             latestCheckIn = try await checkInSync.fetchLatestCheckIn(for: authenticatedUser.id)
-            checkInSyncStatus = latestCheckIn == nil ? "No Check-In yet" : "Check-In updated"
+            checkInSyncStatus = latestCheckIn == nil ? "No workout context yet" : "Workout context updated"
         } catch {
             checkInSyncStatus = error.localizedDescription
         }
@@ -141,7 +141,7 @@ final class AppState: ObservableObject {
         let checkInSync = try checkInSyncFactory()
         try await checkInSync.saveCheckIn(checkIn)
         latestCheckIn = checkIn
-        checkInSyncStatus = "Check-In saved"
+        checkInSyncStatus = "Workout context saved"
     }
 
     func refreshDailyCoach() async {

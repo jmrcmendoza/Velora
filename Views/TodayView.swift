@@ -5,8 +5,8 @@ struct TodayView: View {
     @State private var isShowingMealReview = false
     @State private var selectedAction: TodayQuickAction = .scanMeal
     @State private var isActionCarouselCompact = false
-    @State private var previewAction: TodayQuickAction?
-    @State private var isShowingCheckIn = false
+    @State private var isShowingDietCoach = false
+    @State private var isShowingWorkoutCoach = false
 
     var body: some View {
         NavigationStack {
@@ -15,7 +15,6 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         header
                         healthSummary
-                        latestCheckIn
                         mealsToday
                         coachCards
                     }
@@ -56,11 +55,12 @@ struct TodayView: View {
                 MealCaptureFlowView()
                     .environmentObject(appState)
             }
-            .sheet(item: $previewAction) { action in
-                QuickActionPreviewView(action: action)
+            .sheet(isPresented: $isShowingDietCoach) {
+                DietCoachView()
+                    .environmentObject(appState)
             }
-            .sheet(isPresented: $isShowingCheckIn) {
-                CheckInView()
+            .sheet(isPresented: $isShowingWorkoutCoach) {
+                WorkoutCoachView()
                     .environmentObject(appState)
             }
             .toolbar {
@@ -75,27 +75,6 @@ struct TodayView: View {
                     Image(systemName: "arrow.clockwise")
                         .foregroundStyle(BrandColors.evergreen)
                 }
-            }
-        }
-    }
-
-    private var latestCheckIn: some View {
-        SectionPanel(title: "Latest Check-In", subtitle: appState.checkInSyncStatus) {
-            if let checkIn = appState.latestCheckIn {
-                MetricRow(label: "Today feels like", value: checkIn.summaryText)
-                if !checkIn.notes.isEmpty {
-                    Text(checkIn.notes)
-                        .font(.subheadline)
-                        .lineSpacing(2)
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else {
-                Text("Add a quick Check-In so coaching can understand your energy, hunger, stress, soreness, and available time.")
-                    .font(.subheadline)
-                    .lineSpacing(2)
-                    .foregroundStyle(BrandColors.charcoal.opacity(0.72))
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -236,55 +215,10 @@ struct TodayView: View {
         switch selectedAction {
         case .scanMeal:
             isShowingMealReview = true
-        case .checkIn:
-            isShowingCheckIn = true
-        case .dietCoach, .workoutCoach:
-            previewAction = selectedAction
-        }
-    }
-}
-
-private struct QuickActionPreviewView: View {
-    @Environment(\.dismiss) private var dismiss
-    var action: TodayQuickAction
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
-                BrandIconBadge(
-                    systemImage: action.systemImage,
-                    foregroundColor: .white,
-                    backgroundColor: BrandColors.evergreen
-                )
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(action.title)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(BrandColors.evergreen)
-
-                    Text(action.placeholderText)
-                        .font(.callout)
-                        .lineSpacing(2)
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.74))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 24)
-            .background(BrandBackground())
-            .navigationTitle(action.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundStyle(BrandColors.evergreen)
-                }
-            }
+        case .dietCoach:
+            isShowingDietCoach = true
+        case .workoutCoach:
+            isShowingWorkoutCoach = true
         }
     }
 }
@@ -435,7 +369,6 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
     case scanMeal
     case dietCoach
     case workoutCoach
-    case checkIn
 
     var id: Int {
         rawValue
@@ -449,8 +382,6 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
             "Diet Coach"
         case .workoutCoach:
             "Workout"
-        case .checkIn:
-            "Check-In"
         }
     }
 
@@ -462,21 +393,6 @@ private enum TodayQuickAction: Int, CaseIterable, Identifiable {
             "fork.knife"
         case .workoutCoach:
             "figure.strengthtraining.traditional"
-        case .checkIn:
-            "slider.horizontal.3"
-        }
-    }
-
-    var placeholderText: String {
-        switch self {
-        case .scanMeal:
-            "Capture a meal photo, add details, and save an estimate."
-        case .dietCoach:
-            "Diet coaching will use your profile, meals, goals, and important notes to suggest practical food choices."
-        case .workoutCoach:
-            "Workout coaching will use your goal, activity level, and Apple Health context to suggest movement for the day."
-        case .checkIn:
-            "Check-In will let you add current context like energy, hunger, soreness, schedule, and anything the coach should consider."
         }
     }
 
