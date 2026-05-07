@@ -48,16 +48,10 @@ final class MealRecordSyncService: MealRecordSyncing {
 final class MealPhotoStorageService: MealPhotoStoring {
     private let client: SupabaseClient
     private let bucketName: String
-    private let dateFormatter: DateFormatter
 
     init(supabaseService: SupabaseService, bucketName: String = "meal-photos") {
         client = supabaseService.client
         self.bucketName = bucketName
-
-        dateFormatter = DateFormatter()
-        dateFormatter.calendar = Calendar(identifier: .gregorian)
-        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dateFormatter.dateFormat = "yyyy-MM-dd"
     }
 
     convenience init() throws {
@@ -65,8 +59,7 @@ final class MealPhotoStorageService: MealPhotoStoring {
     }
 
     func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String {
-        let dayPath = dateFormatter.string(from: capturedAt)
-        let path = "\(userId.uuidString)/\(dayPath)/\(mealId.uuidString).jpg"
+        let path = "\(userId.uuidString)/latest-meal.jpg"
 
         try await client.storage
             .from(bucketName)
