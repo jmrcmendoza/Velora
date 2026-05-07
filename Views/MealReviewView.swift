@@ -74,7 +74,6 @@ struct MealReviewView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isEstimating = false
-    @State private var isShowingHealthWritebackConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -133,24 +132,7 @@ struct MealReviewView: View {
                 }
             }
             .onAppear {
-                shouldWriteToAppleHealth = !(appState.userSettings?.writebackConfirmationRequired ?? true)
-            }
-            .confirmationDialog(
-                "Write reviewed nutrition to Apple Health?",
-                isPresented: $isShowingHealthWritebackConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Save and Write to Apple Health") {
-                    Task { await saveMeal(writeToAppleHealth: true) }
-                }
-
-                Button("Save Meal Only") {
-                    Task { await saveMeal(writeToAppleHealth: false) }
-                }
-
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Velora will save your reviewed calories, protein, carbs, and fat as Apple Health nutrition samples.")
+                shouldWriteToAppleHealth = !(appState.userSettings?.writebackConfirmationRequired ?? false)
             }
         }
     }
@@ -243,20 +225,15 @@ struct MealReviewView: View {
 
     private var healthWritebackSubtitle: String {
         if appState.userSettings?.writebackConfirmationRequired == false {
-            return "Settings allow automatic writeback, but you can still turn it off for this meal."
+            return "Reviewed calories, protein, carbs, and fat will save automatically when Apple Health allows writes."
         }
 
-        return "Velora will ask before writing reviewed nutrition to Apple Health."
+        return "Automatic Apple Health saving is off in Settings, but you can turn it on for this meal."
     }
 
     private func handlePrimaryAction() {
         if estimate == nil {
             Task { await estimateMeal() }
-            return
-        }
-
-        if shouldWriteToAppleHealth && (appState.userSettings?.writebackConfirmationRequired ?? true) {
-            isShowingHealthWritebackConfirmation = true
             return
         }
 

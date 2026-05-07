@@ -227,7 +227,7 @@ extension CoachingResultService {
                 DietCoachInsight(
                     title: "Respect your food rules",
                     summary: "Your profile includes: \(preferences).",
-                    action: "Use those as guardrails for suggestions and meal reviews, especially once AI coaching is enabled.",
+                    action: "Keep those as guardrails for suggestions and meal reviews so each choice fits your food rules.",
                     systemImage: "slider.horizontal.3",
                     tone: .steady
                 )

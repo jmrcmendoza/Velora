@@ -95,7 +95,7 @@ struct UserSettings: Codable, Equatable {
             selectedModel: "gpt-4o",
             goal: goal,
             unitSystem: .metric,
-            writebackConfirmationRequired: true,
+            writebackConfirmationRequired: false,
             syncEnabled: true,
             lastCoachGenerationDate: nil,
             updatedAt: nil

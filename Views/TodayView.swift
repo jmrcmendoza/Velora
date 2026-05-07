@@ -28,6 +28,9 @@ struct TodayView: View {
                         .padding(.bottom, 190)
                     }
                     .scrollIndicators(.hidden)
+                    .refreshable {
+                        await refreshDashboard()
+                    }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
                             .onChanged { _ in
@@ -79,6 +82,8 @@ struct TodayView: View {
 
     private var topActionArea: some View {
         HStack {
+            Spacer()
+
             Button {
                 isShowingSettings = true
             } label: {
@@ -92,23 +97,6 @@ struct TodayView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
-
-            Spacer()
-            Button {
-                Task {
-                    await refreshDashboard()
-                }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(BrandColors.evergreen)
-                    .frame(width: 54, height: 54)
-                    .background(.white.opacity(0.88))
-                    .clipShape(Circle())
-                    .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 18, y: 10)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Refresh dashboard")
         }
         .frame(height: 48)
         .padding(.top, 18)
@@ -871,7 +859,7 @@ private extension HealthDataState {
         case .refreshing:
             "Velora is checking your latest Health data."
         case .appleHealth:
-            "Health data is connected. Meal nutrition is only written back when your writeback setting and meal review choice allow it."
+            "Health data is connected. Reviewed meal nutrition saves automatically when Apple Health allows writes."
         case .unavailable(let message):
             message
         }
@@ -1022,7 +1010,13 @@ struct SettingsView: View {
                     }
                 }
 
-                Toggle("Confirm before Apple Health writeback", isOn: settings.writebackConfirmationRequired)
+                Toggle(
+                    "Automatically save meal nutrition to Apple Health",
+                    isOn: Binding(
+                        get: { !settings.wrappedValue.writebackConfirmationRequired },
+                        set: { settings.wrappedValue.writebackConfirmationRequired = !$0 }
+                    )
+                )
                     .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
 
                 Toggle("Sync app data", isOn: settings.syncEnabled)
