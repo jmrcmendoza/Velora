@@ -73,6 +73,7 @@ private struct DietCoachResultRow: Codable {
     var resultDate: String
     var result: DietCoachResultPayload
     var model: String
+    var contextKey: String?
     var createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -81,6 +82,7 @@ private struct DietCoachResultRow: Codable {
         case resultDate = "result_date"
         case result
         case model
+        case contextKey = "context_key"
         case createdAt = "created_at"
     }
 
@@ -90,6 +92,7 @@ private struct DietCoachResultRow: Codable {
         self.resultDate = resultDate
         self.result = DietCoachResultPayload(insights: result.insights)
         model = result.model
+        contextKey = result.contextKey
         createdAt = result.createdAt
     }
 
@@ -100,6 +103,7 @@ private struct DietCoachResultRow: Codable {
             resultDate: Self.date(from: resultDate, calendar: calendar),
             insights: result.insights,
             model: model,
+            contextKey: contextKey,
             createdAt: createdAt ?? .now
         )
     }

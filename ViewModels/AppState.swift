@@ -28,6 +28,7 @@ final class AppState: ObservableObject {
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
     private let mealPhotoStorageFactory: () throws -> MealPhotoStoring
     private let mealEstimatingFactory: () throws -> MealEstimating
+    private let aiContextSyncFactory: () throws -> AIContextSyncing
     private let userSettingsSyncFactory: () throws -> UserSettingsSyncing
     private let authServiceFactory: () throws -> AuthServicing
     private let importantNotesSyncFactory: () throws -> ImportantNotesSyncing
@@ -41,6 +42,7 @@ final class AppState: ObservableObject {
         mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
         mealPhotoStorageFactory: @escaping () throws -> MealPhotoStoring = { try MealPhotoStorageService() },
         mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
+        aiContextSyncFactory: @escaping () throws -> AIContextSyncing = { try AIContextSyncService() },
         userSettingsSyncFactory: @escaping () throws -> UserSettingsSyncing = { try UserSettingsSyncService() },
         authServiceFactory: @escaping () throws -> AuthServicing = { try AuthService() },
         importantNotesSyncFactory: @escaping () throws -> ImportantNotesSyncing = { try ImportantNotesSyncService() },
@@ -53,6 +55,7 @@ final class AppState: ObservableObject {
         self.mealRecordSyncFactory = mealRecordSyncFactory
         self.mealPhotoStorageFactory = mealPhotoStorageFactory
         self.mealEstimatingFactory = mealEstimatingFactory
+        self.aiContextSyncFactory = aiContextSyncFactory
         self.userSettingsSyncFactory = userSettingsSyncFactory
         self.authServiceFactory = authServiceFactory
         self.importantNotesSyncFactory = importantNotesSyncFactory
@@ -128,7 +131,7 @@ final class AppState: ObservableObject {
     func refreshHealthSnapshot() async {
         do {
             healthDataState = .refreshing
-            try await healthService.requestAuthorization()
+            try await healthService.requestReadAuthorizationIfNeeded()
             healthSnapshot = try await healthService.fetchTodaySnapshot()
             healthTrends = try await healthService.fetchRecentTrends(days: 30)
             healthDataState = .appleHealth
@@ -153,6 +156,7 @@ final class AppState: ObservableObject {
             let mealRecordSync = try mealRecordSyncFactory()
             let meals = try await mealRecordSync.fetchMeals(for: authenticatedUser.id, on: .now)
             mealRecords = await hydrateMealPhotos(meals)
+            await syncMealAIContextIfNeeded()
             mealSyncStatus = mealRecords.isEmpty ? "No meals saved yet" : "Meals updated"
         } catch {
             mealSyncStatus = error.localizedDescription
@@ -173,6 +177,7 @@ final class AppState: ObservableObject {
         let mealRecordSync = try mealRecordSyncFactory()
         try await mealRecordSync.saveMeal(meal, for: authenticatedUser.id)
         mealRecords.insert(meal, at: 0)
+        await syncMealAIContextIfNeeded()
         mealSyncStatus = "Meal saved"
     }
 
@@ -286,6 +291,19 @@ final class AppState: ObservableObject {
             hydrated.append(meal)
         }
         return hydrated
+    }
+
+    private func syncMealAIContextIfNeeded() async {
+        guard let authenticatedUser, userSettings?.syncEnabled != false else {
+            return
+        }
+
+        do {
+            let context = MealAIContext(meals: mealRecords)
+            try await aiContextSyncFactory().updateRecentMealSummary(context.summary, for: authenticatedUser.id)
+        } catch {
+            mealSyncStatus = "Meal context will finish syncing later"
+        }
     }
 
     var todayMealTotals: DietaryTotals {

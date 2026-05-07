@@ -13,19 +13,16 @@ final class AIContextSyncService: AIContextSyncing {
     }
 
     func upsertContext(for profile: UserProfile) async throws {
-        let state = AIContextState(
-            userId: profile.id,
-            profileSummary: Self.makeProfileSummary(from: profile),
-            latestImportantNotes: profile.importantNotes,
-            last7DaysSummary: nil,
-            recentMealSummary: nil,
-            lastCoachSnapshotId: nil,
-            updatedAt: .now
-        )
-
         try await client
             .from("ai_context_states")
-            .upsert(AIContextStateRow(state: state), onConflict: "user_id")
+            .upsert(ProfileAIContextStateRow(profile: profile), onConflict: "user_id")
+            .execute()
+    }
+
+    func updateRecentMealSummary(_ summary: String, for userId: UUID) async throws {
+        try await client
+            .from("ai_context_states")
+            .upsert(MealAIContextStateRow(userId: userId, summary: summary), onConflict: "user_id")
             .execute()
     }
 }
@@ -74,35 +71,47 @@ private extension AIContextSyncService {
     }
 }
 
-private struct AIContextStateRow: Encodable {
+private struct ProfileAIContextStateRow: Encodable {
     var userId: UUID
     var profileSummary: String
     var latestImportantNotes: [String]
-    var last7DaysSummary: String?
-    var recentMealSummary: String?
-    var lastCoachSnapshotId: UUID?
     var promptContext: [String: String]
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case profileSummary = "profile_summary"
         case latestImportantNotes = "latest_important_notes"
-        case last7DaysSummary = "last_7_days_summary"
-        case recentMealSummary = "recent_meal_summary"
-        case lastCoachSnapshotId = "last_coach_snapshot_id"
         case promptContext = "prompt_context"
     }
 
-    init(state: AIContextState) {
-        userId = state.userId
-        profileSummary = state.profileSummary
-        latestImportantNotes = state.latestImportantNotes
-        last7DaysSummary = state.last7DaysSummary
-        recentMealSummary = state.recentMealSummary
-        lastCoachSnapshotId = state.lastCoachSnapshotId
+    init(profile: UserProfile) {
+        userId = profile.id
+        profileSummary = AIContextSyncService.makeProfileSummary(from: profile)
+        latestImportantNotes = profile.importantNotes
         promptContext = [
             "source": "onboarding",
-            "updated_at": ISO8601DateFormatter().string(from: state.updatedAt)
+            "updated_at": ISO8601DateFormatter().string(from: .now)
+        ]
+    }
+}
+
+private struct MealAIContextStateRow: Encodable {
+    var userId: UUID
+    var recentMealSummary: String
+    var promptContext: [String: String]
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case recentMealSummary = "recent_meal_summary"
+        case promptContext = "prompt_context"
+    }
+
+    init(userId: UUID, summary: String) {
+        self.userId = userId
+        recentMealSummary = summary
+        promptContext = [
+            "source": "meal_records",
+            "updated_at": ISO8601DateFormatter().string(from: .now)
         ]
     }
 }

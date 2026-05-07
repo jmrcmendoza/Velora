@@ -6,6 +6,7 @@ struct DietCoachResult: Identifiable, Codable, Equatable {
     var resultDate: Date
     var insights: [DietCoachInsight]
     var model: String
+    var contextKey: String?
     var createdAt: Date
 }
 

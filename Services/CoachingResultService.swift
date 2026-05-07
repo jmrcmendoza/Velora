@@ -33,8 +33,9 @@ final class CoachingResultService: CoachingResultGenerating {
         meals: [MealRecord],
         latestCheckIn: CheckIn?
     ) async throws -> DietCoachResult {
+        let mealContext = MealAIContext(meals: meals)
         let savedResult = try await syncService.fetchDietResult(for: userId, on: .now)
-        if let saved = savedResult, shouldReuseSavedResult(model: saved.model) {
+        if let saved = savedResult, shouldReuseSavedResult(saved, currentContextKey: mealContext.contextKey) {
             return saved
         }
 
@@ -45,8 +46,10 @@ final class CoachingResultService: CoachingResultGenerating {
             meals: meals,
             latestCheckIn: latestCheckIn
         )
-        try await syncService.saveDietResult(generated)
-        return generated
+        var result = generated
+        result.contextKey = mealContext.contextKey
+        try await syncService.saveDietResult(result)
+        return result
     }
 
     func generateWorkoutResult(
@@ -56,7 +59,7 @@ final class CoachingResultService: CoachingResultGenerating {
         latestCheckIn: CheckIn
     ) async throws -> WorkoutCoachResult {
         let savedResult = try await syncService.fetchWorkoutResult(for: userId, on: .now)
-        if let saved = savedResult, shouldReuseSavedResult(model: saved.model) {
+        if let saved = savedResult, shouldReuseSavedWorkoutResult(model: saved.model) {
             return saved
         }
 
@@ -70,7 +73,11 @@ final class CoachingResultService: CoachingResultGenerating {
         return generated
     }
 
-    private func shouldReuseSavedResult(model: String) -> Bool {
+    private func shouldReuseSavedResult(_ result: DietCoachResult, currentContextKey: String) -> Bool {
+        result.contextKey == currentContextKey && (!isAICoachingEnabled || result.model != "local-rules-v1")
+    }
+
+    private func shouldReuseSavedWorkoutResult(model: String) -> Bool {
         !isAICoachingEnabled || model != "local-rules-v1"
     }
 
@@ -240,6 +247,7 @@ extension CoachingResultService {
             resultDate: calendar.startOfDay(for: .now),
             insights: Array(insights.prefix(4)),
             model: "local-rules-v1",
+            contextKey: MealAIContext(meals: meals).contextKey,
             createdAt: .now
         )
     }

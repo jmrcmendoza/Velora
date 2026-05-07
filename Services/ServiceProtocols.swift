@@ -21,6 +21,7 @@ protocol ImportantNotesSyncing {
 
 protocol AIContextSyncing {
     func upsertContext(for profile: UserProfile) async throws
+    func updateRecentMealSummary(_ summary: String, for userId: UUID) async throws
 }
 
 protocol CoachSnapshotSyncing {
@@ -57,7 +58,7 @@ protocol CoachingResultSyncing {
 
 @MainActor
 protocol HealthServicing {
-    func requestAuthorization() async throws
+    func requestReadAuthorizationIfNeeded() async throws
     func fetchTodaySnapshot() async throws -> HealthSnapshot
     func fetchRecentTrends(days: Int) async throws -> HealthTrendSummary
     func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String]

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct MealEstimateResult: Codable, Equatable {
@@ -45,5 +46,78 @@ extension Collection where Element == MealRecord {
                 fatG: totals.fatG + values.fatG
             )
         }
+    }
+}
+
+struct MealAIContext: Codable, Equatable {
+    var summary: String
+    var totals: DietaryTotals
+    var mealCount: Int
+    var contextKey: String
+
+    init(meals: [MealRecord]) {
+        let sortedMeals = meals.sorted { $0.capturedAt > $1.capturedAt }
+        totals = sortedMeals.dietaryTotals
+        mealCount = sortedMeals.count
+        contextKey = Self.makeContextKey(from: sortedMeals)
+        summary = Self.makeSummary(from: sortedMeals, totals: totals)
+    }
+
+    private static func makeSummary(from meals: [MealRecord], totals: DietaryTotals) -> String {
+        guard !meals.isEmpty else {
+            return "No meals saved for today yet. Meal totals are 0 kcal, 0g protein, 0g carbs, and 0g fat."
+        }
+
+        let mealWord = meals.count == 1 ? "meal" : "meals"
+        let latestNames = meals
+            .prefix(3)
+            .map { $0.finalUserEditedValues.mealName.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "; ")
+
+        var parts = [
+            "Today: \(meals.count) saved \(mealWord), \(format(totals.caloriesKcal)) kcal, \(format(totals.proteinG))g protein, \(format(totals.carbsG))g carbs, \(format(totals.fatG))g fat."
+        ]
+
+        if !latestNames.isEmpty {
+            parts.append("Latest meals: \(latestNames).")
+        }
+
+        let lowConfidenceMeals = meals.filter { $0.finalUserEditedValues.confidence > 0 && $0.finalUserEditedValues.confidence < 0.55 }
+        if !lowConfidenceMeals.isEmpty {
+            parts.append("\(lowConfidenceMeals.count) meal estimate had lower confidence; use reviewed values as the source of truth.")
+        }
+
+        return parts.joined(separator: " ")
+    }
+
+    private static func makeContextKey(from meals: [MealRecord]) -> String {
+        let source = meals.map { meal in
+            let values = meal.finalUserEditedValues
+            return [
+                meal.id.uuidString,
+                ISO8601DateFormatter().string(from: meal.capturedAt),
+                values.mealName,
+                values.servingsText,
+                keyFormat(values.caloriesKcal),
+                keyFormat(values.proteinG),
+                keyFormat(values.carbsG),
+                keyFormat(values.fatG),
+                keyFormat(values.confidence),
+                values.assumptions.joined(separator: "|")
+            ].joined(separator: "\u{1F}")
+        }
+        .joined(separator: "\u{1E}")
+
+        let digest = SHA256.hash(data: Data(source.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func format(_ value: Double) -> String {
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...1)))
+    }
+
+    private static func keyFormat(_ value: Double) -> String {
+        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 }

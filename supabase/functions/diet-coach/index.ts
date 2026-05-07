@@ -31,19 +31,17 @@ type DietCoachRequest = {
       fatG: number;
     };
   };
-  meals: Array<{
-    capturedAt: string;
-    values: {
-      mealName: string;
-      servingsText: string;
+  mealContext: {
+    summary: string;
+    totals: {
       caloriesKcal: number;
       proteinG: number;
       carbsG: number;
       fatG: number;
-      confidence: number;
-      assumptions: string[];
     };
-  }>;
+    mealCount: number;
+    contextKey: string;
+  };
   latestCheckIn?: {
     energyLevel: number;
     sorenessLevel: number;
@@ -138,7 +136,8 @@ Deno.serve(async (req: Request) => {
               type: "input_text",
               text: [
                 "You are Velora's diet coach for a private friends-and-family wellness app.",
-                "Create practical, calm nutrition guidance for today using the user's profile, saved meals, Health data, and important notes.",
+                "Create practical, calm nutrition guidance for today using the user's profile, compact saved-meal context, Health data, and important notes.",
+                "Treat mealContext.summary and mealContext.totals as the source of truth for meals; do not ask for per-meal details unless they are missing.",
                 "Do not diagnose, treat, prescribe, or make medical claims.",
                 "Respect dietary preferences and restrictions. Keep suggestions realistic and nonjudgmental.",
                 "Use SF Symbol names for systemImage, such as camera.fill, leaf.fill, fork.knife, drop.fill, or checkmark.seal.fill.",

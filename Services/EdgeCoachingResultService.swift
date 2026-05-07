@@ -21,10 +21,11 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
         meals: [MealRecord],
         latestCheckIn: CheckIn?
     ) async throws -> DietCoachResult {
+        let mealContext = MealAIContext(meals: meals)
         let request = DietCoachRequest(
             profile: ProfilePayload(profile: profile),
             healthSnapshot: HealthSnapshotPayload(snapshot: healthSnapshot),
-            meals: meals.map(MealPayload.init),
+            mealContext: MealContextPayload(context: mealContext),
             latestCheckIn: latestCheckIn
         )
 
@@ -39,6 +40,7 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
             resultDate: calendar.startOfDay(for: .now),
             insights: response.insights,
             model: response.model,
+            contextKey: mealContext.contextKey,
             createdAt: .now
         )
     }
@@ -75,7 +77,7 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
 private struct DietCoachRequest: Encodable {
     var profile: ProfilePayload
     var healthSnapshot: HealthSnapshotPayload
-    var meals: [MealPayload]
+    var mealContext: MealContextPayload
     var latestCheckIn: CheckIn?
 }
 
@@ -145,12 +147,16 @@ private struct HealthSnapshotPayload: Encodable {
     }
 }
 
-private struct MealPayload: Encodable {
-    var capturedAt: Date
-    var values: MealEstimateResult
+private struct MealContextPayload: Encodable {
+    var summary: String
+    var totals: DietaryTotals
+    var mealCount: Int
+    var contextKey: String
 
-    init(meal: MealRecord) {
-        capturedAt = meal.capturedAt
-        values = meal.finalUserEditedValues
+    init(context: MealAIContext) {
+        summary = context.summary
+        totals = context.totals
+        mealCount = context.mealCount
+        contextKey = context.contextKey
     }
 }
