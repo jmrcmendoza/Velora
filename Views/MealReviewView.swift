@@ -70,7 +70,7 @@ struct MealReviewView: View {
     @State private var reviewedProtein = ""
     @State private var reviewedCarbs = ""
     @State private var reviewedFat = ""
-    @State private var shouldWriteToAppleHealth = false
+    @State private var shouldWriteToAppleHealth = true
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isEstimating = false
@@ -132,7 +132,15 @@ struct MealReviewView: View {
                 }
             }
             .onAppear {
-                shouldWriteToAppleHealth = !(appState.userSettings?.writebackConfirmationRequired ?? false)
+                shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
+            }
+            .onChange(of: appState.isMealAppleHealthWritebackEnabled) { _, newValue in
+                shouldWriteToAppleHealth = newValue
+            }
+            .onChange(of: shouldWriteToAppleHealth) { _, newValue in
+                Task {
+                    await appState.saveMealAppleHealthWritebackPreference(isEnabled: newValue)
+                }
             }
         }
     }

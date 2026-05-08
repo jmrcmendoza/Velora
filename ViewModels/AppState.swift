@@ -128,6 +128,29 @@ final class AppState: ObservableObject {
         settingsSyncStatus = "Settings saved"
     }
 
+    func saveMealAppleHealthWritebackPreference(isEnabled: Bool) async {
+        guard let authenticatedUser else {
+            return
+        }
+
+        var settings = userSettings ?? UserSettings.defaults(for: authenticatedUser.id, goal: profile.targetBodyDirection)
+        guard settings.writebackConfirmationRequired == isEnabled else {
+            return
+        }
+
+        settings.writebackConfirmationRequired = !isEnabled
+
+        do {
+            try await saveSettings(settings)
+        } catch {
+            settingsSyncStatus = error.localizedDescription
+        }
+    }
+
+    var isMealAppleHealthWritebackEnabled: Bool {
+        !(userSettings?.writebackConfirmationRequired ?? false)
+    }
+
     func refreshHealthSnapshot() async {
         do {
             healthDataState = .refreshing
@@ -213,16 +236,9 @@ final class AppState: ObservableObject {
         )
 
         if writeToAppleHealth {
-            if meal.healthKitSampleIds.isEmpty {
-                do {
-                    let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
-                    meal.healthKitWriteStatus = .saved
-                    meal.healthKitSampleIds = sampleIds
-                } catch {
-                    meal.healthKitWriteStatus = .failed
-                    mealSyncStatus = "Meal saved. \(error.localizedDescription)"
-                }
-            }
+            let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
+            meal.healthKitWriteStatus = .saved
+            meal.healthKitSampleIds = sampleIds
         }
 
         try await saveMeal(meal)

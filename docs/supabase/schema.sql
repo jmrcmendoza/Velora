@@ -72,7 +72,7 @@ create table public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
   selected_model text not null default 'gpt-4o',
   unit_system text not null default 'metric',
-  writeback_confirmation_required boolean not null default true,
+  writeback_confirmation_required boolean not null default false,
   sync_enabled boolean not null default true,
   last_coach_generation_date date,
   created_at timestamptz not null default now(),

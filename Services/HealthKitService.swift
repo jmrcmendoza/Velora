@@ -6,6 +6,7 @@ enum HealthKitServiceError: LocalizedError {
     case quantityTypeUnavailable(String)
     case authorizationFailed
     case writeAuthorizationDenied
+    case nutritionWriteFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -16,7 +17,9 @@ enum HealthKitServiceError: LocalizedError {
         case .authorizationFailed:
             "Velora could not connect to Apple Health."
         case .writeAuthorizationDenied:
-            "Apple Health write access was not granted."
+            "Apple Health write access was not granted. Open Health > Sharing > Apps > Velora and allow nutrition writes, then try again."
+        case .nutritionWriteFailed(let message):
+            "Apple Health could not save meal nutrition: \(message)"
         }
     }
 }
@@ -147,12 +150,9 @@ final class HealthKitService: HealthServicing {
             return try await saveNutritionSamples(for: values, at: date)
         }
 
-        if shareTypes.contains(where: { healthStore.authorizationStatus(for: $0) == .sharingDenied }) {
-            throw HealthKitServiceError.writeAuthorizationDenied
-        }
-
         let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
-        if requestStatus == .shouldRequest || !authorizationMemory.bool(forKey: AuthorizationMemoryKey.didRequestNutritionWrite) {
+        if requestStatus == .shouldRequest ||
+            shareTypes.contains(where: { healthStore.authorizationStatus(for: $0) != .sharingAuthorized }) {
             try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
             authorizationMemory.set(true, forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
         }
@@ -173,11 +173,11 @@ final class HealthKitService: HealthServicing {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             healthStore.save(samples) { success, error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    continuation.resume(throwing: HealthKitServiceError.nutritionWriteFailed(error.localizedDescription))
                 } else if success {
                     continuation.resume()
                 } else {
-                    continuation.resume(throwing: HealthKitServiceError.authorizationFailed)
+                    continuation.resume(throwing: HealthKitServiceError.nutritionWriteFailed("HealthKit returned an unsuccessful save."))
                 }
             }
         }
@@ -264,15 +264,16 @@ final class HealthKitService: HealthServicing {
         }
 
         let metadata: [String: Any] = [
-            HKMetadataKeyWasUserEntered: true,
             "VeloraMealWriteback": true
         ]
+
+        let endDate = date.addingTimeInterval(1)
 
         return HKQuantitySample(
             type: quantityType,
             quantity: HKQuantity(unit: unit, doubleValue: value),
             start: date,
-            end: date,
+            end: endDate,
             metadata: metadata
         )
     }
