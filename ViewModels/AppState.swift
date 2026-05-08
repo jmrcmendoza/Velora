@@ -123,9 +123,26 @@ final class AppState: ObservableObject {
         let sync = try userSettingsSyncFactory()
         try await sync.saveSettings(settings)
         userSettings = settings
+        let didChangeGoal = profile.targetBodyDirection != settings.goal
         profile.targetBodyDirection = settings.goal
         try await profileSyncFactory().upsertProfile(profile)
+        if didChangeGoal {
+            workoutCoachResult = nil
+            workoutCoachResultStatus = "Workout ready"
+        }
         settingsSyncStatus = "Settings saved"
+    }
+
+    func saveProfilePreferences(_ updatedProfile: UserProfile) async throws {
+        let shouldRefreshWorkout = profile.hasDifferentWorkoutPreferences(than: updatedProfile)
+        profile = updatedProfile
+        try await profileSyncFactory().upsertProfile(updatedProfile)
+        try await aiContextSyncFactory().upsertContext(for: updatedProfile)
+        if shouldRefreshWorkout {
+            workoutCoachResult = nil
+            workoutCoachResultStatus = "Workout ready"
+        }
+        settingsSyncStatus = "Profile saved"
     }
 
     func saveMealAppleHealthWritebackPreference(isEnabled: Bool) async {
@@ -446,6 +463,21 @@ final class AppState: ObservableObject {
         healthSnapshot = .placeholder
         healthTrends = .placeholder
         healthDataState = .sample
+    }
+}
+
+private extension UserProfile {
+    func hasDifferentWorkoutPreferences(than other: UserProfile) -> Bool {
+        workoutLocation != other.workoutLocation ||
+            trainingExperience != other.trainingExperience ||
+            currentFitnessLevel != other.currentFitnessLevel ||
+            preferredWorkoutDurationMinutes != other.preferredWorkoutDurationMinutes ||
+            weeklyWorkoutTarget != other.weeklyWorkoutTarget ||
+            availableEquipment != other.availableEquipment ||
+            preferredFocusAreas != other.preferredFocusAreas ||
+            preferredExercises != other.preferredExercises ||
+            dislikedExercises != other.dislikedExercises ||
+            workoutLimitationsNote != other.workoutLimitationsNote
     }
 }
 

@@ -885,6 +885,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var settings: UserSettings?
+    @State private var profile: UserProfile?
     @State private var isSaving = false
     @State private var statusMessage: String?
 
@@ -897,6 +898,9 @@ struct SettingsView: View {
                     if let binding = settingsBinding {
                         appleHealthStatus
                         preferences(settings: binding)
+                        if let profileBinding {
+                            workoutPreferences(profile: profileBinding)
+                        }
                         account
                     } else {
                         ProgressView()
@@ -936,6 +940,7 @@ struct SettingsView: View {
             .task {
                 await appState.refreshSettings()
                 settings = appState.userSettings
+                profile = appState.profile
             }
         }
     }
@@ -948,6 +953,17 @@ struct SettingsView: View {
         return Binding(
             get: { settings ?? UserSettings.defaults(for: appState.authenticatedUser?.id ?? UUID()) },
             set: { settings = $0 }
+        )
+    }
+
+    private var profileBinding: Binding<UserProfile>? {
+        guard profile != nil else {
+            return nil
+        }
+
+        return Binding(
+            get: { profile ?? appState.profile },
+            set: { profile = $0 }
         )
     }
 
@@ -1027,6 +1043,92 @@ struct SettingsView: View {
         }
     }
 
+    private func workoutPreferences(profile: Binding<UserProfile>) -> some View {
+        SectionPanel(title: "Workout Preferences", subtitle: "Tune where, how, and what Velora plans around.") {
+            VStack(spacing: 16) {
+                Picker("Location", selection: profile.workoutLocation) {
+                    ForEach(WorkoutLocation.allCases) { location in
+                        Text(location.rawValue).tag(location)
+                    }
+                }
+
+                Picker("Experience", selection: profile.trainingExperience) {
+                    ForEach(TrainingExperience.allCases) { experience in
+                        Text(experience.rawValue).tag(experience)
+                    }
+                }
+
+                Picker("Fitness level", selection: profile.currentFitnessLevel) {
+                    ForEach(CurrentFitnessLevel.allCases) { level in
+                        Text(level.rawValue).tag(level)
+                    }
+                }
+
+                settingsStepper(
+                    title: "Preferred duration",
+                    value: Binding(
+                        get: { profile.wrappedValue.preferredWorkoutDurationMinutes },
+                        set: { profile.wrappedValue.preferredWorkoutDurationMinutes = UserProfile.clampedWorkoutDuration($0) }
+                    ),
+                    range: 5...120,
+                    step: 5,
+                    suffix: " min"
+                )
+
+                settingsStepper(
+                    title: "Weekly target",
+                    value: Binding(
+                        get: { profile.wrappedValue.weeklyWorkoutTarget },
+                        set: { profile.wrappedValue.weeklyWorkoutTarget = UserProfile.clampedWeeklyWorkoutTarget($0) }
+                    ),
+                    range: 1...7,
+                    step: 1,
+                    suffix: "x"
+                )
+
+                SettingsMultiChoice(
+                    title: "Equipment",
+                    values: Binding(
+                        get: { Set(profile.wrappedValue.availableEquipment.compactMap(WorkoutEquipment.init(rawValue:))) },
+                        set: { profile.wrappedValue.availableEquipment = $0.map(\.rawValue).sorted() }
+                    ),
+                    options: WorkoutEquipment.allCases,
+                    label: \.rawValue
+                )
+
+                SettingsMultiChoice(
+                    title: "Focus areas",
+                    values: Binding(
+                        get: { Set(profile.wrappedValue.preferredFocusAreas.compactMap(WorkoutFocusArea.init(rawValue:))) },
+                        set: { profile.wrappedValue.preferredFocusAreas = $0.map(\.rawValue).sorted() }
+                    ),
+                    options: WorkoutFocusArea.allCases,
+                    label: \.rawValue
+                )
+
+                settingsTextList(title: "Preferred exercises", values: profile.preferredExercises, placeholder: "Rows, dead bugs, incline push-ups")
+                settingsTextList(title: "Disliked exercises", values: profile.dislikedExercises, placeholder: "Burpees, jump lunges")
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Workout limitations")
+                        .font(.callout.weight(.semibold))
+                    TextEditor(text: profile.workoutLimitationsNote)
+                        .frame(minHeight: 86)
+                        .scrollContentBackground(.hidden)
+                        .padding(8)
+                        .background(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
+                        )
+                }
+            }
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColors.charcoal)
+        }
+    }
+
     private var account: some View {
         SectionPanel(title: "Account", subtitle: appState.authenticatedUser?.email ?? "Signed in") {
             Button(role: .destructive) {
@@ -1043,7 +1145,7 @@ struct SettingsView: View {
     }
 
     private func saveSettings() async {
-        guard let settings else {
+        guard let settings, let profile else {
             return
         }
 
@@ -1052,9 +1154,96 @@ struct SettingsView: View {
 
         do {
             try await appState.saveSettings(settings)
+            var profileToSave = profile
+            profileToSave.targetBodyDirection = settings.goal
+            try await appState.saveProfilePreferences(profileToSave)
+            self.profile = appState.profile
             statusMessage = "Settings saved"
         } catch {
             statusMessage = error.localizedDescription
+        }
+    }
+
+    private func settingsStepper(
+        title: String,
+        value: Binding<Int>,
+        range: ClosedRange<Int>,
+        step: Int,
+        suffix: String
+    ) -> some View {
+        Stepper(value: value, in: range, step: step) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(value.wrappedValue)\(suffix)")
+                    .foregroundStyle(BrandColors.violet)
+            }
+        }
+    }
+
+    private func settingsTextList(title: String, values: Binding<[String]>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+
+            TextField(placeholder, text: Binding(
+                get: { values.wrappedValue.joined(separator: ", ") },
+                set: { values.wrappedValue = Self.parseCommaSeparatedList($0) }
+            ))
+            .textInputAutocapitalization(.words)
+            .fieldStyle()
+        }
+    }
+
+    private static func parseCommaSeparatedList(_ value: String) -> [String] {
+        value
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+}
+
+private struct SettingsMultiChoice<Option: Identifiable & Hashable>: View {
+    var title: String
+    @Binding var values: Set<Option>
+    var options: [Option]
+    var label: KeyPath<Option, String>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) {
+                ForEach(options) { option in
+                    Button {
+                        toggle(option)
+                    } label: {
+                        Text(option[keyPath: label])
+                            .font(.caption.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.82)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .padding(.horizontal, 8)
+                    }
+                    .foregroundStyle(values.contains(option) ? .white : BrandColors.evergreen)
+                    .background(values.contains(option) ? BrandColors.evergreen : BrandColors.sage.opacity(0.22))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(values.contains(option) ? BrandColors.gold.opacity(0.65) : BrandColors.sage.opacity(0.75), lineWidth: 1)
+                    )
+                }
+            }
+        }
+    }
+
+    private func toggle(_ option: Option) {
+        if values.contains(option) {
+            values.remove(option)
+        } else {
+            values.insert(option)
         }
     }
 }

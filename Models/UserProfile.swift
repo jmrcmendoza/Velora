@@ -13,8 +13,70 @@ struct UserProfile: Identifiable, Codable, Equatable {
     var dietaryRestrictions: [String]
     var typicalMealSchedule: String
     var coachingTone: CoachingTone
+    var workoutLocation: WorkoutLocation
+    var trainingExperience: TrainingExperience
+    var currentFitnessLevel: CurrentFitnessLevel
+    var preferredWorkoutDurationMinutes: Int
+    var weeklyWorkoutTarget: Int
+    var availableEquipment: [String]
+    var preferredFocusAreas: [String]
+    var preferredExercises: [String]
+    var dislikedExercises: [String]
+    var workoutLimitationsNote: String
     var importantNotes: [String]
     var updatedAt: Date
+
+    init(
+        id: UUID,
+        displayName: String,
+        ageRange: AgeRange?,
+        sex: BiologicalSex?,
+        heightCm: Double?,
+        currentWeightKg: Double?,
+        targetBodyDirection: TargetBodyDirection,
+        activityLevel: ActivityLevel,
+        dietaryPreferences: [String],
+        dietaryRestrictions: [String],
+        typicalMealSchedule: String,
+        coachingTone: CoachingTone,
+        workoutLocation: WorkoutLocation = .home,
+        trainingExperience: TrainingExperience = .beginner,
+        currentFitnessLevel: CurrentFitnessLevel = .starting,
+        preferredWorkoutDurationMinutes: Int = 30,
+        weeklyWorkoutTarget: Int = 3,
+        availableEquipment: [String] = [],
+        preferredFocusAreas: [String] = [],
+        preferredExercises: [String] = [],
+        dislikedExercises: [String] = [],
+        workoutLimitationsNote: String = "",
+        importantNotes: [String],
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.ageRange = ageRange
+        self.sex = sex
+        self.heightCm = heightCm
+        self.currentWeightKg = currentWeightKg
+        self.targetBodyDirection = targetBodyDirection
+        self.activityLevel = activityLevel
+        self.dietaryPreferences = dietaryPreferences
+        self.dietaryRestrictions = dietaryRestrictions
+        self.typicalMealSchedule = typicalMealSchedule
+        self.coachingTone = coachingTone
+        self.workoutLocation = workoutLocation
+        self.trainingExperience = trainingExperience
+        self.currentFitnessLevel = currentFitnessLevel
+        self.preferredWorkoutDurationMinutes = Self.clampedWorkoutDuration(preferredWorkoutDurationMinutes)
+        self.weeklyWorkoutTarget = Self.clampedWeeklyWorkoutTarget(weeklyWorkoutTarget)
+        self.availableEquipment = availableEquipment
+        self.preferredFocusAreas = preferredFocusAreas
+        self.preferredExercises = preferredExercises
+        self.dislikedExercises = dislikedExercises
+        self.workoutLimitationsNote = workoutLimitationsNote
+        self.importantNotes = importantNotes
+        self.updatedAt = updatedAt
+    }
 
     static let empty = UserProfile(
         id: UUID(),
@@ -29,9 +91,27 @@ struct UserProfile: Identifiable, Codable, Equatable {
         dietaryRestrictions: [],
         typicalMealSchedule: "",
         coachingTone: .calm,
+        workoutLocation: .home,
+        trainingExperience: .beginner,
+        currentFitnessLevel: .starting,
+        preferredWorkoutDurationMinutes: 30,
+        weeklyWorkoutTarget: 3,
+        availableEquipment: [],
+        preferredFocusAreas: [],
+        preferredExercises: [],
+        dislikedExercises: [],
+        workoutLimitationsNote: "",
         importantNotes: [],
         updatedAt: .now
     )
+
+    static func clampedWorkoutDuration(_ value: Int) -> Int {
+        min(max(value, 5), 120)
+    }
+
+    static func clampedWeeklyWorkoutTarget(_ value: Int) -> Int {
+        min(max(value, 1), 7)
+    }
 }
 
 enum AgeRange: String, CaseIterable, Codable, Identifiable {
@@ -75,6 +155,61 @@ enum CoachingTone: String, CaseIterable, Codable, Identifiable {
     case calm = "Calm"
     case direct = "Direct"
     case encouraging = "Encouraging"
+
+    var id: String { rawValue }
+}
+
+enum WorkoutLocation: String, CaseIterable, Codable, Identifiable {
+    case home = "Home"
+    case gym = "Gym"
+    case outdoors = "Outdoors"
+    case mixed = "Mixed"
+
+    var id: String { rawValue }
+}
+
+enum TrainingExperience: String, CaseIterable, Codable, Identifiable {
+    case beginner = "Beginner"
+    case returning = "Returning"
+    case intermediate = "Intermediate"
+    case advanced = "Advanced"
+
+    var id: String { rawValue }
+}
+
+enum CurrentFitnessLevel: String, CaseIterable, Codable, Identifiable {
+    case starting = "Starting"
+    case buildingBase = "Building base"
+    case consistent = "Consistent"
+    case performanceFocused = "Performance-focused"
+
+    var id: String { rawValue }
+}
+
+enum WorkoutEquipment: String, CaseIterable, Codable, Identifiable, Hashable {
+    case none = "None"
+    case dumbbells = "Dumbbells"
+    case resistanceBands = "Resistance bands"
+    case kettlebell = "Kettlebell"
+    case bench = "Bench"
+    case pullUpBar = "Pull-up bar"
+    case cableMachine = "Cable machine"
+    case cardioMachine = "Cardio machine"
+    case gymAccess = "Gym access"
+    case yogaMat = "Yoga mat"
+
+    var id: String { rawValue }
+}
+
+enum WorkoutFocusArea: String, CaseIterable, Codable, Identifiable, Hashable {
+    case fullBody = "Full body"
+    case upperBody = "Upper body"
+    case lowerBody = "Lower body"
+    case chestAndCore = "Chest and core"
+    case core = "Core"
+    case mobility = "Mobility"
+    case cardio = "Cardio"
+    case strength = "Strength"
 
     var id: String { rawValue }
 }

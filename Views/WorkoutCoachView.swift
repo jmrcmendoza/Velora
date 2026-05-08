@@ -29,7 +29,7 @@ struct WorkoutCoachView: View {
             energyLevel: Int(energyLevel),
             sorenessLevel: Int(sorenessLevel),
             availableMinutes: Int(availableMinutes),
-            goal: appState.profile.targetBodyDirection,
+            profile: appState.profile,
             exerciseMinutesToday: appState.healthSnapshot.exerciseMinutes
         )
     }

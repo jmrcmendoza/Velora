@@ -63,6 +63,32 @@ private extension AIContextSyncService {
             parts.append("Typical meal schedule: \(profile.typicalMealSchedule)")
         }
 
+        parts.append("Workout location: \(profile.workoutLocation.rawValue)")
+        parts.append("Training experience: \(profile.trainingExperience.rawValue)")
+        parts.append("Current fitness level: \(profile.currentFitnessLevel.rawValue)")
+        parts.append("Preferred workout duration: \(profile.preferredWorkoutDurationMinutes) minutes")
+        parts.append("Weekly workout target: \(profile.weeklyWorkoutTarget)")
+
+        if !profile.availableEquipment.isEmpty {
+            parts.append("Available equipment: \(profile.availableEquipment.joined(separator: ", "))")
+        }
+
+        if !profile.preferredFocusAreas.isEmpty {
+            parts.append("Preferred workout focus areas: \(profile.preferredFocusAreas.joined(separator: ", "))")
+        }
+
+        if !profile.preferredExercises.isEmpty {
+            parts.append("Preferred exercises: \(profile.preferredExercises.joined(separator: ", "))")
+        }
+
+        if !profile.dislikedExercises.isEmpty {
+            parts.append("Disliked exercises: \(profile.dislikedExercises.joined(separator: ", "))")
+        }
+
+        if !profile.workoutLimitationsNote.isEmpty {
+            parts.append("Workout limitations: \(profile.workoutLimitationsNote)")
+        }
+
         return parts.joined(separator: "\n")
     }
 

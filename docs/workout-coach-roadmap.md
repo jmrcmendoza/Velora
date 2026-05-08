@@ -22,6 +22,8 @@ Status: planned for immediate implementation.
 
 ## Phase 2: Workout Preferences
 
+Status: implemented.
+
 - Add profile/settings fields for workout location, available equipment, training experience, current fitness level, preferred session duration, preferred workout time, weekly frequency target, preferred focus areas, disliked exercises, preferred exercises, injuries, joint discomfort, mobility limitations, and recovery constraints.
 - Use these preferences to avoid generic templates and make daily workouts feel more grounded.
 - Keep medical restriction handling conservative and non-diagnostic.

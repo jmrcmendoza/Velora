@@ -78,6 +78,16 @@ private struct ProfileRow: Codable {
     var dietaryRestrictions: [String]
     var typicalMealSchedule: String
     var coachingTone: String
+    var workoutLocation: String?
+    var trainingExperience: String?
+    var currentFitnessLevel: String?
+    var preferredWorkoutDurationMinutes: Int?
+    var weeklyWorkoutTarget: Int?
+    var availableEquipment: [String]?
+    var preferredFocusAreas: [String]?
+    var preferredExercises: [String]?
+    var dislikedExercises: [String]?
+    var workoutLimitationsNote: String?
     var onboardingCompletedAt: Date?
     var updatedAt: Date?
 
@@ -94,6 +104,16 @@ private struct ProfileRow: Codable {
         case dietaryRestrictions = "dietary_restrictions"
         case typicalMealSchedule = "typical_meal_schedule"
         case coachingTone = "coaching_tone"
+        case workoutLocation = "workout_location"
+        case trainingExperience = "training_experience"
+        case currentFitnessLevel = "current_fitness_level"
+        case preferredWorkoutDurationMinutes = "preferred_workout_duration_minutes"
+        case weeklyWorkoutTarget = "weekly_workout_target"
+        case availableEquipment = "available_equipment"
+        case preferredFocusAreas = "preferred_focus_areas"
+        case preferredExercises = "preferred_exercises"
+        case dislikedExercises = "disliked_exercises"
+        case workoutLimitationsNote = "workout_limitations_note"
         case onboardingCompletedAt = "onboarding_completed_at"
         case updatedAt = "updated_at"
     }
@@ -111,6 +131,16 @@ private struct ProfileRow: Codable {
         dietaryRestrictions = profile.dietaryRestrictions
         typicalMealSchedule = profile.typicalMealSchedule
         coachingTone = profile.coachingTone.databaseValue
+        workoutLocation = profile.workoutLocation.databaseValue
+        trainingExperience = profile.trainingExperience.databaseValue
+        currentFitnessLevel = profile.currentFitnessLevel.databaseValue
+        preferredWorkoutDurationMinutes = profile.preferredWorkoutDurationMinutes
+        weeklyWorkoutTarget = profile.weeklyWorkoutTarget
+        availableEquipment = profile.availableEquipment
+        preferredFocusAreas = profile.preferredFocusAreas
+        preferredExercises = profile.preferredExercises
+        dislikedExercises = profile.dislikedExercises
+        workoutLimitationsNote = profile.workoutLimitationsNote
         onboardingCompletedAt = .now
         updatedAt = nil
     }
@@ -129,6 +159,16 @@ private struct ProfileRow: Codable {
             dietaryRestrictions: dietaryRestrictions,
             typicalMealSchedule: typicalMealSchedule,
             coachingTone: CoachingTone(databaseValue: coachingTone) ?? .calm,
+            workoutLocation: workoutLocation.flatMap(WorkoutLocation.init(databaseValue:)) ?? .home,
+            trainingExperience: trainingExperience.flatMap(TrainingExperience.init(databaseValue:)) ?? .beginner,
+            currentFitnessLevel: currentFitnessLevel.flatMap(CurrentFitnessLevel.init(databaseValue:)) ?? .starting,
+            preferredWorkoutDurationMinutes: UserProfile.clampedWorkoutDuration(preferredWorkoutDurationMinutes ?? 30),
+            weeklyWorkoutTarget: UserProfile.clampedWeeklyWorkoutTarget(weeklyWorkoutTarget ?? 3),
+            availableEquipment: availableEquipment ?? [],
+            preferredFocusAreas: preferredFocusAreas ?? [],
+            preferredExercises: preferredExercises ?? [],
+            dislikedExercises: dislikedExercises ?? [],
+            workoutLimitationsNote: workoutLimitationsNote ?? "",
             importantNotes: [],
             updatedAt: updatedAt ?? onboardingCompletedAt ?? .now
         )
@@ -263,6 +303,57 @@ private extension CoachingTone {
     }
 }
 
+private extension WorkoutLocation {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "home":
+            self = .home
+        case "gym":
+            self = .gym
+        case "outdoors":
+            self = .outdoors
+        case "mixed":
+            self = .mixed
+        default:
+            return nil
+        }
+    }
+}
+
+private extension TrainingExperience {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "beginner":
+            self = .beginner
+        case "returning":
+            self = .returning
+        case "intermediate":
+            self = .intermediate
+        case "advanced":
+            self = .advanced
+        default:
+            return nil
+        }
+    }
+}
+
+private extension CurrentFitnessLevel {
+    init?(databaseValue: String) {
+        switch databaseValue {
+        case "starting":
+            self = .starting
+        case "building_base":
+            self = .buildingBase
+        case "consistent":
+            self = .consistent
+        case "performance_focused":
+            self = .performanceFocused
+        default:
+            return nil
+        }
+    }
+}
+
 private extension AgeRange {
     var databaseValue: String {
         switch self {
@@ -334,6 +425,51 @@ private extension CoachingTone {
             "direct"
         case .encouraging:
             "encouraging"
+        }
+    }
+}
+
+private extension WorkoutLocation {
+    var databaseValue: String {
+        switch self {
+        case .home:
+            "home"
+        case .gym:
+            "gym"
+        case .outdoors:
+            "outdoors"
+        case .mixed:
+            "mixed"
+        }
+    }
+}
+
+private extension TrainingExperience {
+    var databaseValue: String {
+        switch self {
+        case .beginner:
+            "beginner"
+        case .returning:
+            "returning"
+        case .intermediate:
+            "intermediate"
+        case .advanced:
+            "advanced"
+        }
+    }
+}
+
+private extension CurrentFitnessLevel {
+    var databaseValue: String {
+        switch self {
+        case .starting:
+            "starting"
+        case .buildingBase:
+            "building_base"
+        case .consistent:
+            "consistent"
+        case .performanceFocused:
+            "performance_focused"
         }
     }
 }

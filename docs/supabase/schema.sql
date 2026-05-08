@@ -60,11 +60,30 @@ create table public.profiles (
   dietary_restrictions text[] not null default '{}',
   typical_meal_schedule text not null default '',
   coaching_tone public.coaching_tone not null default 'calm',
+  workout_location text not null default 'home',
+  training_experience text not null default 'beginner',
+  current_fitness_level text not null default 'starting',
+  preferred_workout_duration_minutes integer not null default 30 check (preferred_workout_duration_minutes between 5 and 120),
+  weekly_workout_target integer not null default 3 check (weekly_workout_target between 1 and 7),
+  available_equipment text[] not null default '{}',
+  preferred_focus_areas text[] not null default '{}',
+  preferred_exercises text[] not null default '{}',
+  disliked_exercises text[] not null default '{}',
+  workout_limitations_note text not null default '',
   onboarding_completed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint profiles_one_age_source check (
     age_range is null or date_of_birth is null
+  ),
+  constraint profiles_workout_location_check check (
+    workout_location in ('home', 'gym', 'outdoors', 'mixed')
+  ),
+  constraint profiles_training_experience_check check (
+    training_experience in ('beginner', 'returning', 'intermediate', 'advanced')
+  ),
+  constraint profiles_current_fitness_level_check check (
+    current_fitness_level in ('starting', 'building_base', 'consistent', 'performance_focused')
   )
 );
 

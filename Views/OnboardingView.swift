@@ -17,6 +17,13 @@ struct OnboardingView: View {
     @State private var dietaryPreferences = Set<DietaryPreference>()
     @State private var dietaryRestrictions = Set<DietaryRestriction>()
     @State private var typicalMealSchedule: MealSchedule = .balanced
+    @State private var workoutLocation: WorkoutLocation = .home
+    @State private var trainingExperience: TrainingExperience = .beginner
+    @State private var currentFitnessLevel: CurrentFitnessLevel = .starting
+    @State private var preferredWorkoutDurationMinutes = 30.0
+    @State private var weeklyWorkoutTarget = 3.0
+    @State private var availableEquipment = Set<WorkoutEquipment>()
+    @State private var workoutLimitationsNote = ""
     @State private var importantNotes = ""
     @State private var isAuthenticating = false
     @State private var authMessage: String?
@@ -83,6 +90,8 @@ struct OnboardingView: View {
             bodySection
         case .routine:
             routineSection
+        case .workout:
+            workoutSection
         case .notes:
             notesSection
         case .review:
@@ -209,6 +218,60 @@ struct OnboardingView: View {
         }
     }
 
+    private var workoutSection: some View {
+        SectionPanel(
+            title: "Workout setup",
+            subtitle: "A few basics help Velora avoid generic routines."
+        ) {
+            SingleChoiceQuestion(
+                title: "Usual workout location",
+                selection: $workoutLocation,
+                options: WorkoutLocation.allCases,
+                label: \.rawValue
+            )
+
+            SingleChoiceQuestion(
+                title: "Training experience",
+                selection: $trainingExperience,
+                options: TrainingExperience.allCases,
+                label: \.rawValue
+            )
+
+            SingleChoiceQuestion(
+                title: "Current fitness level",
+                selection: $currentFitnessLevel,
+                options: CurrentFitnessLevel.allCases,
+                label: \.rawValue
+            )
+
+            MultiChoiceQuestion(
+                title: "Available equipment",
+                selections: $availableEquipment,
+                options: WorkoutEquipment.allCases,
+                label: \.rawValue
+            )
+
+            workoutSlider(title: "Preferred duration", value: $preferredWorkoutDurationMinutes, range: 5...120, suffix: " min", step: 5)
+            workoutSlider(title: "Weekly target", value: $weeklyWorkoutTarget, range: 1...7, suffix: "x", step: 1)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Workout limitations")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+
+                TextEditor(text: $workoutLimitationsNote)
+                    .frame(minHeight: 86)
+                    .padding(10)
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
+                    )
+            }
+        }
+    }
+
     private var reviewSection: some View {
         SectionPanel(title: "Review", subtitle: "A quick check before Velora saves your profile.") {
             MetricRow(label: "Name", value: displayName.isEmpty ? "Friend" : displayName)
@@ -223,6 +286,12 @@ struct OnboardingView: View {
             MetricRow(label: "Activity", value: activityLevel.rawValue)
             MetricRow(label: "Meal rhythm", value: typicalMealSchedule.rawValue)
             MetricRow(label: "Tone", value: coachingTone.rawValue)
+            MetricRow(label: "Workout", value: "\(workoutLocation.rawValue), \(Int(preferredWorkoutDurationMinutes)) min")
+            MetricRow(label: "Training", value: "\(trainingExperience.rawValue), \(Int(weeklyWorkoutTarget))x/week")
+
+            if !availableEquipment.isEmpty {
+                MetricRow(label: "Equipment", value: availableEquipment.displayText)
+            }
 
             if !dietaryPreferences.isEmpty {
                 MetricRow(label: "Food preferences", value: dietaryPreferences.displayText)
@@ -247,6 +316,29 @@ struct OnboardingView: View {
             .font(.footnote)
             .lineSpacing(2)
             .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+    }
+
+    private func workoutSlider(
+        title: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        suffix: String,
+        step: Double
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+                Spacer()
+                Text("\(Int(value.wrappedValue))\(suffix)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.violet)
+            }
+
+            Slider(value: value, in: range, step: step)
+                .tint(BrandColors.violet)
+        }
     }
 
     private var navigationControls: some View {
@@ -432,6 +524,16 @@ struct OnboardingView: View {
                 dietaryRestrictions: dietaryRestrictions.map(\.rawValue).sorted(),
                 typicalMealSchedule: typicalMealSchedule.rawValue,
                 coachingTone: coachingTone,
+                workoutLocation: workoutLocation,
+                trainingExperience: trainingExperience,
+                currentFitnessLevel: currentFitnessLevel,
+                preferredWorkoutDurationMinutes: Int(preferredWorkoutDurationMinutes),
+                weeklyWorkoutTarget: Int(weeklyWorkoutTarget),
+                availableEquipment: availableEquipment.map(\.rawValue).sorted(),
+                preferredFocusAreas: [],
+                preferredExercises: [],
+                dislikedExercises: [],
+                workoutLimitationsNote: workoutLimitationsNote.trimmingCharacters(in: .whitespacesAndNewlines),
                 importantNotes: importantNotes
                     .split(separator: "\n")
                     .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -459,6 +561,7 @@ private enum OnboardingStep: String, CaseIterable, Identifiable {
     case goal
     case body
     case routine
+    case workout
     case notes
     case review
 

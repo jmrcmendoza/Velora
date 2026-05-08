@@ -268,7 +268,7 @@ extension CoachingResultService {
                 energyLevel: latestCheckIn.energyLevel,
                 sorenessLevel: latestCheckIn.sorenessLevel,
                 availableMinutes: latestCheckIn.availableMinutes,
-                goal: profile.targetBodyDirection,
+                profile: profile,
                 exerciseMinutesToday: healthSnapshot.exerciseMinutes
             ),
             model: "local-rules-v1",
@@ -280,11 +280,17 @@ extension CoachingResultService {
         energyLevel: Int,
         sorenessLevel: Int,
         availableMinutes: Int,
-        goal: TargetBodyDirection,
+        profile: UserProfile,
         exerciseMinutesToday: Int
     ) -> WorkoutPlan {
-        let usableMinutes = max(availableMinutes, 5)
+        let usableMinutes = max(min(availableMinutes, profile.preferredWorkoutDurationMinutes), 5)
         let duration = min(usableMinutes, usableMinutes < 15 ? 12 : 35)
+        let hasGym = profile.workoutLocation == .gym || profile.availableEquipment.contains(WorkoutEquipment.gymAccess.rawValue)
+        let hasBands = profile.availableEquipment.contains(WorkoutEquipment.resistanceBands.rawValue)
+        let hasPullingEquipment = hasGym || hasBands || profile.availableEquipment.contains(WorkoutEquipment.dumbbells.rawValue)
+        let pushName = profile.dislikedExercises.contains { $0.localizedCaseInsensitiveContains("push") } ? "Chest press pattern" : "Push-up pattern"
+        let rowReps = hasPullingEquipment ? "8 to 12 reps" : "8 to 10 towel rows or prone swimmers"
+        let limitationCue = profile.workoutLimitationsNote.isEmpty ? "Stop before form breaks." : "Respect your limitation note: \(profile.workoutLimitationsNote)"
 
         if availableMinutes < 15 {
             return WorkoutPlan(
@@ -292,7 +298,7 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: duration,
                 intensityTarget: "Easy",
-                reason: "You have a small window today, so this keeps the habit alive without pretending it is a full workout.",
+                reason: "You have a small window and usually train \(profile.workoutLocation.rawValue.lowercased()), so this keeps the habit alive without pretending it is a full workout.",
                 summary: "You have a small workout window, so the useful move is consistency, not a full routine.",
                 action: "Use the next \(duration) minutes for easy movement, one simple strength circuit, then stop cleanly.",
                 warmup: ["March in place for 60 seconds", "Arm circles for 30 seconds each direction", "Bodyweight good mornings for 60 seconds"],
@@ -300,12 +306,12 @@ extension CoachingResultService {
                     WorkoutExercise(
                         name: "Simple strength circuit",
                         sets: "2 rounds",
-                        repsOrTime: "Squats 8 reps, incline push-ups 6 reps, band pulls or towel rows 8 reps as time allows",
+                        repsOrTime: "Squats 8 reps, incline push-ups 6 reps, \(hasPullingEquipment ? "rows" : "prone swimmers") 8 reps as time allows",
                         rest: "30 to 45 seconds between rounds",
                         formCue: "Keep every rep smooth and stop before form gets messy.",
                         easierOption: "Do one round or use wall push-ups.",
                         harderOption: "Add one clean rep per movement if the first round feels easy.",
-                        painSafeOption: "Use gentle marching and shoulder mobility if joints feel irritated."
+                        painSafeOption: limitationCue
                     )
                 ],
                 cooldown: ["Slow breathing for 60 seconds", "Gentle hip and chest stretch"],
@@ -319,7 +325,7 @@ extension CoachingResultService {
                 focusArea: "Recovery",
                 estimatedDurationMinutes: min(availableMinutes, 30),
                 intensityTarget: "Easy",
-                reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality instead of intensity.",
+                reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality in a \(profile.workoutLocation.rawValue.lowercased()) setting.",
                 summary: "Energy or soreness suggests a lighter day. This keeps momentum without forcing intensity.",
                 action: "Choose mobility, an easy walk, or light zone 2 work. Keep effort conversational.",
                 warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable depth"],
@@ -332,7 +338,7 @@ extension CoachingResultService {
                         formCue: "You should be able to breathe steadily the whole time.",
                         easierOption: "Break it into 5-minute blocks with short pauses.",
                         harderOption: "Extend by 5 minutes only if energy improves.",
-                        painSafeOption: "Switch to gentle mobility and skip any painful range."
+                        painSafeOption: limitationCue
                     )
                 ],
                 cooldown: ["Light stretch for sore areas", "Slow nasal breathing for 2 minutes"],
@@ -340,21 +346,21 @@ extension CoachingResultService {
             )
         }
 
-        switch goal {
+        switch profile.targetBodyDirection {
         case .buildMuscle:
             return WorkoutPlan(
                 title: "Strength focus",
                 focusArea: "Strength",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "Your goal supports strength work today, and readiness looks workable, so we will use controlled sets with room left in reserve.",
+                reason: "Your goal supports strength work today, and your \(profile.trainingExperience.rawValue.lowercased()) training background calls for controlled sets with room left in reserve.",
                 summary: "Your goal supports a strength session today, and your readiness looks workable.",
                 action: "Prioritize compound movements, leave a little energy in reserve, and keep form crisp.",
                 warmup: ["Light cardio for 5 minutes", "Hip hinges for 10 reps", "Incline push-up ramp-up set", "Bodyweight squats for 10 reps"],
                 exercises: [
                     WorkoutExercise(name: "Squat pattern", sets: "3 sets", repsOrTime: "8 to 10 reps", rest: "60 seconds", formCue: "Keep pressure through the mid-foot and stop before depth changes your form.", easierOption: "Use sit-to-stand reps from a chair.", harderOption: "Add a slow 3-second lowering phase.", painSafeOption: "Use a smaller range or switch to glute bridges."),
-                    WorkoutExercise(name: "Push-up pattern", sets: "3 sets", repsOrTime: "6 to 10 reps", rest: "60 seconds", formCue: "Keep ribs down and shoulders comfortable.", easierOption: "Use wall or incline push-ups.", harderOption: "Lower the incline or add one clean rep.", painSafeOption: "Use a chest squeeze hold if wrists or shoulders complain."),
-                    WorkoutExercise(name: "Row pattern", sets: "3 sets", repsOrTime: "8 to 12 reps", rest: "60 seconds", formCue: "Pull elbows back without shrugging.", easierOption: "Use a lighter band or shorter range.", harderOption: "Pause for 1 second at the top.", painSafeOption: "Switch to gentle band pull-aparts.")
+                    WorkoutExercise(name: pushName, sets: "3 sets", repsOrTime: "6 to 10 reps", rest: "60 seconds", formCue: "Keep ribs down and shoulders comfortable.", easierOption: "Use wall or incline push-ups.", harderOption: "Lower the incline or add one clean rep.", painSafeOption: limitationCue),
+                    WorkoutExercise(name: "Row pattern", sets: "3 sets", repsOrTime: rowReps, rest: "60 seconds", formCue: "Pull elbows back without shrugging.", easierOption: "Use a lighter band or shorter range.", harderOption: "Pause for 1 second at the top.", painSafeOption: limitationCue)
                 ],
                 cooldown: ["Easy walk for 2 minutes", "Chest and hip flexor stretch", "Slow breathing for 60 seconds"],
                 systemImage: "figure.strengthtraining.traditional"
@@ -365,12 +371,12 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "For getting leaner, the best session today is repeatable strength work with an easy finish, not an all-out burn.",
+                reason: "For getting leaner, the best session today is repeatable \(profile.workoutLocation.rawValue.lowercased()) work with an easy finish, not an all-out burn.",
                 summary: "For getting leaner, the best session is one you can recover from and repeat.",
                 action: "Use a short strength block, then add easy walking if time allows.",
                 warmup: ["Brisk walk for 5 minutes", "Walking lunges or step-backs for 8 reps each side", "Arm swings and shoulder rolls"],
                 exercises: [
-                    WorkoutExercise(name: "Full-body circuit", sets: "3 rounds", repsOrTime: "Squats 10 reps, incline push-ups 8 reps, plank 20 seconds", rest: "45 to 60 seconds", formCue: "Stay steady enough that the last round still looks like the first.", easierOption: "Use 2 rounds or shorten the plank.", harderOption: "Add one rep per movement next round if form is clean.", painSafeOption: "Replace painful moves with walking and dead bug holds."),
+                    WorkoutExercise(name: "Full-body circuit", sets: "3 rounds", repsOrTime: "Squats 10 reps, incline push-ups 8 reps, plank 20 seconds", rest: "45 to 60 seconds", formCue: "Stay steady enough that the last round still looks like the first.", easierOption: "Use 2 rounds or shorten the plank.", harderOption: "Add one rep per movement next round if form is clean.", painSafeOption: limitationCue),
                     WorkoutExercise(name: "Easy finish", sets: "1 block", repsOrTime: "5 to 10 minutes walking", rest: "None needed", formCue: "Keep the pace comfortable and nasal-breathable.", easierOption: "Walk 3 minutes and stop cleanly.", harderOption: "Add 2 minutes if time remains.", painSafeOption: "Use gentle mobility instead of walking if joints feel off.")
                 ],
                 cooldown: ["Slow breathing for 90 seconds", "Light quad, hip, and chest stretching"],
@@ -382,12 +388,12 @@ extension CoachingResultService {
                 focusArea: "Skill and capacity",
                 estimatedDurationMinutes: min(availableMinutes, 40),
                 intensityTarget: "Moderate",
-                reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional without piling on unfocused volume.",
+                reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional around your \(profile.currentFitnessLevel.rawValue.lowercased()) fitness level.",
                 summary: "You have \(exerciseMinutesToday) exercise minutes logged today, so keep the work intentional.",
                 action: "Pick the main skill or lift first, then use accessories only if time and energy still feel good.",
                 warmup: ["Easy movement for 5 minutes", "Dynamic mobility for the target skill", "Two light practice sets"],
                 exercises: [
-                    WorkoutExercise(name: "Main skill practice", sets: "4 sets", repsOrTime: "3 to 6 clean reps or 2-minute practice blocks", rest: "60 to 90 seconds", formCue: "Quality is the target; stop each set before speed or control drops.", easierOption: "Use fewer reps or a simpler variation.", harderOption: "Add one small practice block only if all sets stay sharp.", painSafeOption: "Switch to low-load technique drills."),
+                    WorkoutExercise(name: "Main skill practice", sets: "4 sets", repsOrTime: "3 to 6 clean reps or 2-minute practice blocks", rest: "60 to 90 seconds", formCue: "Quality is the target; stop each set before speed or control drops.", easierOption: "Use fewer reps or a simpler variation.", harderOption: "Add one small practice block only if all sets stay sharp.", painSafeOption: limitationCue),
                     WorkoutExercise(name: "Support block", sets: "2 sets", repsOrTime: "8 to 10 controlled reps", rest: "60 seconds", formCue: "Choose an accessory that supports the skill without draining you.", easierOption: "Do one set.", harderOption: "Add a second accessory only if time and energy remain.", painSafeOption: "Use mobility or breathing work instead.")
                 ],
                 cooldown: ["Easy movement for 3 minutes", "Write one quick note on how the session felt"],
@@ -399,12 +405,12 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "Maintenance calls for a steady session that fits your day and leaves enough recovery for tomorrow.",
+                reason: "Maintenance calls for a steady \(profile.workoutLocation.rawValue.lowercased()) session that fits your day and leaves enough recovery for tomorrow.",
                 summary: "Maintenance calls for steady work that fits your day without needing a dramatic push.",
                 action: "Do a moderate full-body session or a brisk walk with a few mobility drills.",
                 warmup: ["Easy movement for 5 minutes", "Hip circles and shoulder rolls", "Bodyweight squats for 10 reps"],
                 exercises: [
-                    WorkoutExercise(name: "Balanced strength block", sets: "3 rounds", repsOrTime: "Squat 8 reps, push 8 reps, row 10 reps", rest: "45 to 60 seconds", formCue: "Keep the pace calm and the reps clean.", easierOption: "Do 2 rounds or use easier variations.", harderOption: "Add one clean rep to each movement.", painSafeOption: "Replace uncomfortable moves with walking or gentle mobility."),
+                    WorkoutExercise(name: "Balanced strength block", sets: "3 rounds", repsOrTime: "Squat 8 reps, push 8 reps, row 10 reps", rest: "45 to 60 seconds", formCue: "Keep the pace calm and the reps clean.", easierOption: "Do 2 rounds or use easier variations.", harderOption: "Add one clean rep to each movement.", painSafeOption: limitationCue),
                     WorkoutExercise(name: "Mobility finisher", sets: "1 block", repsOrTime: "5 minutes", rest: "As needed", formCue: "Move through comfortable ranges only.", easierOption: "Pick two stretches and hold gently.", harderOption: "Add controlled transitions between positions.", painSafeOption: "Skip any range that creates joint pain.")
                 ],
                 cooldown: ["Mobility for hips, back, and shoulders", "Slow breathing for 60 seconds"],

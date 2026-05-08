@@ -109,6 +109,16 @@ private struct ProfilePayload: Encodable {
     var dietaryRestrictions: [String]
     var typicalMealSchedule: String
     var coachingTone: String
+    var workoutLocation: String
+    var trainingExperience: String
+    var currentFitnessLevel: String
+    var preferredWorkoutDurationMinutes: Int
+    var weeklyWorkoutTarget: Int
+    var availableEquipment: [String]
+    var preferredFocusAreas: [String]
+    var preferredExercises: [String]
+    var dislikedExercises: [String]
+    var workoutLimitationsNote: String
     var importantNotes: [String]
 
     init(profile: UserProfile) {
@@ -123,6 +133,16 @@ private struct ProfilePayload: Encodable {
         dietaryRestrictions = profile.dietaryRestrictions
         typicalMealSchedule = profile.typicalMealSchedule
         coachingTone = profile.coachingTone.rawValue
+        workoutLocation = profile.workoutLocation.rawValue
+        trainingExperience = profile.trainingExperience.rawValue
+        currentFitnessLevel = profile.currentFitnessLevel.rawValue
+        preferredWorkoutDurationMinutes = profile.preferredWorkoutDurationMinutes
+        weeklyWorkoutTarget = profile.weeklyWorkoutTarget
+        availableEquipment = profile.availableEquipment
+        preferredFocusAreas = profile.preferredFocusAreas
+        preferredExercises = profile.preferredExercises
+        dislikedExercises = profile.dislikedExercises
+        workoutLimitationsNote = profile.workoutLimitationsNote
         importantNotes = profile.importantNotes
     }
 }
