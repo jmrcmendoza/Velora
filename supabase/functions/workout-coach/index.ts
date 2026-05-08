@@ -33,7 +33,6 @@ type WorkoutCoachRequest = {
     energyLevel: number;
     sorenessLevel: number;
     availableMinutes: number;
-    preferredIntensity: string;
     notes: string;
   };
 };
@@ -41,11 +40,25 @@ type WorkoutCoachRequest = {
 type WorkoutCoachResponse = {
   plan: {
     title: string;
+    focusArea: string;
+    estimatedDurationMinutes: number;
+    intensityTarget: string;
+    reason: string;
     summary: string;
     action: string;
-    warmup: string;
-    mainWork: string;
-    cooldown: string;
+    warmup: string[];
+    exercises: Array<{
+      name: string;
+      sets: string;
+      repsOrTime: string;
+      rest: string;
+      formCue: string;
+      easierOption: string;
+      harderOption: string;
+      painSafeOption: string;
+    }>;
+    cooldown: string[];
+    postWorkoutCheckInQuestions: string[];
     systemImage: string;
   };
   model: string;
@@ -64,14 +77,75 @@ const planSchema = {
     plan: {
       type: "object",
       additionalProperties: false,
-      required: ["title", "summary", "action", "warmup", "mainWork", "cooldown", "systemImage"],
+      required: [
+        "title",
+        "focusArea",
+        "estimatedDurationMinutes",
+        "intensityTarget",
+        "reason",
+        "summary",
+        "action",
+        "warmup",
+        "exercises",
+        "cooldown",
+        "postWorkoutCheckInQuestions",
+        "systemImage",
+      ],
       properties: {
         title: { type: "string", maxLength: 72 },
+        focusArea: { type: "string", maxLength: 48 },
+        estimatedDurationMinutes: { type: "integer", minimum: 5, maximum: 120 },
+        intensityTarget: { type: "string", maxLength: 48 },
+        reason: { type: "string", maxLength: 220 },
         summary: { type: "string", maxLength: 190 },
         action: { type: "string", maxLength: 160 },
-        warmup: { type: "string", maxLength: 160 },
-        mainWork: { type: "string", maxLength: 220 },
-        cooldown: { type: "string", maxLength: 160 },
+        warmup: {
+          type: "array",
+          minItems: 3,
+          maxItems: 6,
+          items: { type: "string", maxLength: 90 },
+        },
+        exercises: {
+          type: "array",
+          minItems: 1,
+          maxItems: 5,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: [
+              "name",
+              "sets",
+              "repsOrTime",
+              "rest",
+              "formCue",
+              "easierOption",
+              "harderOption",
+              "painSafeOption",
+            ],
+            properties: {
+              name: { type: "string", maxLength: 64 },
+              sets: { type: "string", maxLength: 40 },
+              repsOrTime: { type: "string", maxLength: 80 },
+              rest: { type: "string", maxLength: 48 },
+              formCue: { type: "string", maxLength: 120 },
+              easierOption: { type: "string", maxLength: 110 },
+              harderOption: { type: "string", maxLength: 110 },
+              painSafeOption: { type: "string", maxLength: 110 },
+            },
+          },
+        },
+        cooldown: {
+          type: "array",
+          minItems: 2,
+          maxItems: 5,
+          items: { type: "string", maxLength: 90 },
+        },
+        postWorkoutCheckInQuestions: {
+          type: "array",
+          minItems: 3,
+          maxItems: 5,
+          items: { type: "string", maxLength: 90 },
+        },
         systemImage: { type: "string", maxLength: 48 },
       },
     },
@@ -121,10 +195,16 @@ Deno.serve(async (req: Request) => {
               type: "input_text",
               text: [
                 "You are Velora's workout coach for a private friends-and-family wellness app.",
-                "Create one safe workout for today from the user's goal, Health data, and workout readiness.",
-                "Adjust the plan to energy, soreness, available minutes, preferred intensity, and important notes.",
+                "Create one safe, today-ready workout from the user's profile, long-term goal, Health data, sleep, energy, soreness, available minutes, notes, and important notes.",
+                "The plan should answer: what does this user need today to keep progressing safely?",
                 "Do not diagnose, treat, prescribe, or make medical claims.",
-                "If soreness is high or energy is low, bias toward mobility, recovery, or a short easy session.",
+                "If soreness is high, energy is low, sleep is poor, or notes mention discomfort, bias toward mobility, recovery, lower volume, or a short easy session.",
+                "Never encourage pushing through pain, no-excuses messaging, going all out, ignoring discomfort, or compensating for missed workouts with extra volume.",
+                "Tell the user to stop or reduce if they feel sharp pain, joint pain, dizziness, chest pain, unusual shortness of breath, form breakdown, or repeated failed reps.",
+                "Tone rules: Calm is reassuring and steady; Direct is concise and structured; Encouraging is supportive and momentum-focused. Tone changes wording only, never safety or progression logic.",
+                "Every exercise must include an easier option, a harder option, and a pain-safe option.",
+                "Keep estimatedDurationMinutes at or below latestCheckIn.availableMinutes.",
+                "Use short, personal reasons for why the workout fits today.",
                 "Use SF Symbol names for systemImage, such as figure.strengthtraining.traditional, figure.walk, timer, or moon.fill.",
               ].join("\n"),
             },
@@ -148,7 +228,7 @@ Deno.serve(async (req: Request) => {
           schema: planSchema,
         },
       },
-      max_output_tokens: 1000,
+      max_output_tokens: 2200,
     }),
   });
 
@@ -164,8 +244,18 @@ Deno.serve(async (req: Request) => {
   }
 
   const parsed = JSON.parse(outputText) as Omit<WorkoutCoachResponse, "model">;
-  return json({ plan: parsed.plan, model } satisfies WorkoutCoachResponse);
+  return json({
+    plan: normalizePlan(parsed.plan, payload.latestCheckIn.availableMinutes),
+    model,
+  } satisfies WorkoutCoachResponse);
 });
+
+function normalizePlan(plan: WorkoutCoachResponse["plan"], availableMinutes: number): WorkoutCoachResponse["plan"] {
+  return {
+    ...plan,
+    estimatedDurationMinutes: Math.min(plan.estimatedDurationMinutes, Math.max(5, availableMinutes)),
+  };
+}
 
 function createUserClient(authHeader: string) {
   const supabaseUrl = requireEnv("SUPABASE_URL");

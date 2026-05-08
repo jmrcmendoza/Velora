@@ -17,6 +17,7 @@
 - Write to HealthKit only after explicit user confirmation: dietary energy consumed, protein, carbohydrates, and fat.
 - Do not write workouts, coaching output, or AI notes back to HealthKit in v1.
 - Generate one daily coaching snapshot on first app open each day using the user's questionnaire profile, important notes, today’s metrics, and a 7-day trend window; cache that result locally and remotely to avoid repeated token spend.
+- Grow workout coaching in phases using the dedicated roadmap in [workout-coach-roadmap.md](workout-coach-roadmap.md), starting with richer today-ready workout plans before adding preferences, completion tracking, and coach memory.
 - Allow manual coach refresh, but do not implement background HealthKit-driven coaching generation in v1.
 - Route AI requests through Supabase Edge Functions so the OpenAI API key is never stored in the iOS app or entered by friends/family users.
 - Use OpenAI image input for meal estimation through the Edge Function and require strict structured JSON output for `meal name`, `calories`, `protein`, `carbs`, `fat`, `confidence`, and `assumptions`.

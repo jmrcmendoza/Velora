@@ -133,7 +133,7 @@ struct WorkoutCoachView: View {
             VStack(spacing: 18) {
                 workoutSlider(title: "Energy", value: $energyLevel, range: 1...5, suffix: "/5")
                 workoutSlider(title: "Soreness", value: $sorenessLevel, range: 0...5, suffix: "/5")
-                workoutSlider(title: "Available time", value: $availableMinutes, range: 0...120, suffix: " min", step: 5)
+                workoutSlider(title: "Available time", value: $availableMinutes, range: 5...120, suffix: " min", step: 5)
             }
 
             Divider()
@@ -199,6 +199,18 @@ struct WorkoutCoachView: View {
             Divider()
                 .overlay(BrandColors.sage.opacity(0.45))
 
+            VStack(alignment: .leading, spacing: 10) {
+                MetricRow(label: "Focus", value: workoutPlan.focusArea)
+                MetricRow(label: "Duration", value: "\(workoutPlan.estimatedDurationMinutes) min")
+                MetricRow(label: "Intensity", value: workoutPlan.intensityTarget)
+            }
+
+            Text(workoutPlan.reason)
+                .font(.subheadline)
+                .lineSpacing(2)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.74))
+                .fixedSize(horizontal: false, vertical: true)
+
             Text(workoutPlan.action)
                 .font(.callout.weight(.semibold))
                 .lineSpacing(2)
@@ -214,9 +226,20 @@ struct WorkoutCoachView: View {
                         .tint(BrandColors.violet)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        WorkoutRoutineRow(title: "Warm up", detail: workoutPlan.warmup)
-                        WorkoutRoutineRow(title: "Main work", detail: workoutPlan.mainWork)
-                        WorkoutRoutineRow(title: "Cool down", detail: workoutPlan.cooldown)
+                        WorkoutListSection(title: "Warm up", items: workoutPlan.warmup)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Main workout")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(BrandColors.charcoal)
+
+                            ForEach(workoutPlan.exercises) { exercise in
+                                WorkoutExerciseCard(exercise: exercise)
+                            }
+                        }
+
+                        WorkoutListSection(title: "Cool down", items: workoutPlan.cooldown)
+                        WorkoutListSection(title: "Post-workout check-in", items: workoutPlan.postWorkoutCheckInQuestions)
                     }
                 }
             }
@@ -253,7 +276,7 @@ struct WorkoutCoachView: View {
 
         energyLevel = Double(latest.energyLevel)
         sorenessLevel = Double(latest.sorenessLevel)
-        availableMinutes = Double(latest.availableMinutes)
+        availableMinutes = Double(max(latest.availableMinutes, 5))
         notes = latest.notes
     }
 
@@ -289,9 +312,9 @@ struct WorkoutCoachView: View {
     }
 }
 
-private struct WorkoutRoutineRow: View {
+private struct WorkoutListSection: View {
     var title: String
-    var detail: String
+    var items: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -299,10 +322,103 @@ private struct WorkoutRoutineRow: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(BrandColors.charcoal)
 
-            Text(detail)
-                .font(.subheadline)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(items, id: \.self) { item in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle()
+                            .fill(BrandColors.violet.opacity(0.72))
+                            .frame(width: 5, height: 5)
+                        Text(item)
+                            .font(.subheadline)
+                            .lineSpacing(2)
+                            .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct WorkoutExerciseCard: View {
+    var exercise: WorkoutExercise
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(exercise.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    WorkoutExerciseMetaRow(label: "Sets", value: exercise.sets)
+                    WorkoutExerciseMetaRow(label: "Work", value: exercise.repsOrTime)
+                    WorkoutExerciseMetaRow(label: "Rest", value: exercise.rest)
+                }
+            }
+
+            Text(exercise.formCue)
+                .font(.footnote)
                 .lineSpacing(2)
-                .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+                .foregroundStyle(BrandColors.evergreen)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                WorkoutOptionRow(label: "Easier", value: exercise.easierOption)
+                WorkoutOptionRow(label: "Harder", value: exercise.harderOption)
+                WorkoutOptionRow(label: "Pain-safe", value: exercise.painSafeOption)
+            }
+        }
+        .padding(12)
+        .background(BrandColors.softIvory)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(BrandColors.sage.opacity(0.5), lineWidth: 1)
+        )
+    }
+}
+
+private struct WorkoutExerciseMetaRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.violet)
+                .frame(width: 34, alignment: .leading)
+
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .lineSpacing(2)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.76))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct WorkoutOptionRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.violet)
+
+            Text(value)
+                .font(.caption)
+                .lineSpacing(2)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

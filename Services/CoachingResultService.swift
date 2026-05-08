@@ -283,14 +283,32 @@ extension CoachingResultService {
         goal: TargetBodyDirection,
         exerciseMinutesToday: Int
     ) -> WorkoutPlan {
+        let usableMinutes = max(availableMinutes, 5)
+        let duration = min(usableMinutes, usableMinutes < 15 ? 12 : 35)
+
         if availableMinutes < 15 {
             return WorkoutPlan(
                 title: "Micro session",
+                focusArea: "Full body",
+                estimatedDurationMinutes: duration,
+                intensityTarget: "Easy",
+                reason: "You have a small window today, so this keeps the habit alive without pretending it is a full workout.",
                 summary: "You have a small workout window, so the useful move is consistency, not a full routine.",
-                action: "Do 8 to 12 minutes: warm up, one strength circuit, then stop cleanly.",
-                warmup: "2 minutes easy movement.",
-                mainWork: "6 to 8 minutes of squats, push-ups, and rows or band pulls.",
-                cooldown: "1 to 2 minutes slow breathing and gentle stretching.",
+                action: "Use the next \(duration) minutes for easy movement, one simple strength circuit, then stop cleanly.",
+                warmup: ["March in place for 60 seconds", "Arm circles for 30 seconds each direction", "Bodyweight good mornings for 60 seconds"],
+                exercises: [
+                    WorkoutExercise(
+                        name: "Simple strength circuit",
+                        sets: "2 rounds",
+                        repsOrTime: "Squats 8 reps, incline push-ups 6 reps, band pulls or towel rows 8 reps as time allows",
+                        rest: "30 to 45 seconds between rounds",
+                        formCue: "Keep every rep smooth and stop before form gets messy.",
+                        easierOption: "Do one round or use wall push-ups.",
+                        harderOption: "Add one clean rep per movement if the first round feels easy.",
+                        painSafeOption: "Use gentle marching and shoulder mobility if joints feel irritated."
+                    )
+                ],
+                cooldown: ["Slow breathing for 60 seconds", "Gentle hip and chest stretch"],
                 systemImage: "timer"
             )
         }
@@ -298,11 +316,26 @@ extension CoachingResultService {
         if energyLevel <= 2 || sorenessLevel >= 4 {
             return WorkoutPlan(
                 title: "Recovery-first workout",
+                focusArea: "Recovery",
+                estimatedDurationMinutes: min(availableMinutes, 30),
+                intensityTarget: "Easy",
+                reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality instead of intensity.",
                 summary: "Energy or soreness suggests a lighter day. This keeps momentum without forcing intensity.",
                 action: "Choose mobility, an easy walk, or light zone 2 work. Keep effort conversational.",
-                warmup: "5 minutes easy walking or gentle cycling.",
-                mainWork: "15 to 25 minutes easy cardio or mobility work with no hard sets.",
-                cooldown: "5 minutes stretching the sore areas lightly.",
+                warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable depth"],
+                exercises: [
+                    WorkoutExercise(
+                        name: "Easy zone 2 movement",
+                        sets: "1 block",
+                        repsOrTime: "15 to 25 minutes",
+                        rest: "Keep the pace conversational",
+                        formCue: "You should be able to breathe steadily the whole time.",
+                        easierOption: "Break it into 5-minute blocks with short pauses.",
+                        harderOption: "Extend by 5 minutes only if energy improves.",
+                        painSafeOption: "Switch to gentle mobility and skip any painful range."
+                    )
+                ],
+                cooldown: ["Light stretch for sore areas", "Slow nasal breathing for 2 minutes"],
                 systemImage: "figure.cooldown"
             )
         }
@@ -311,41 +344,70 @@ extension CoachingResultService {
         case .buildMuscle:
             return WorkoutPlan(
                 title: "Strength focus",
+                focusArea: "Strength",
+                estimatedDurationMinutes: min(availableMinutes, 35),
+                intensityTarget: "Moderate",
+                reason: "Your goal supports strength work today, and readiness looks workable, so we will use controlled sets with room left in reserve.",
                 summary: "Your goal supports a strength session today, and your readiness looks workable.",
                 action: "Prioritize compound movements, leave a little energy in reserve, and keep form crisp.",
-                warmup: "5 to 8 minutes light cardio plus ramp-up sets.",
-                mainWork: "3 strength movements for 3 sets each, staying 1 to 2 reps shy of failure.",
-                cooldown: "3 to 5 minutes easy walking and mobility.",
+                warmup: ["Light cardio for 5 minutes", "Hip hinges for 10 reps", "Incline push-up ramp-up set", "Bodyweight squats for 10 reps"],
+                exercises: [
+                    WorkoutExercise(name: "Squat pattern", sets: "3 sets", repsOrTime: "8 to 10 reps", rest: "60 seconds", formCue: "Keep pressure through the mid-foot and stop before depth changes your form.", easierOption: "Use sit-to-stand reps from a chair.", harderOption: "Add a slow 3-second lowering phase.", painSafeOption: "Use a smaller range or switch to glute bridges."),
+                    WorkoutExercise(name: "Push-up pattern", sets: "3 sets", repsOrTime: "6 to 10 reps", rest: "60 seconds", formCue: "Keep ribs down and shoulders comfortable.", easierOption: "Use wall or incline push-ups.", harderOption: "Lower the incline or add one clean rep.", painSafeOption: "Use a chest squeeze hold if wrists or shoulders complain."),
+                    WorkoutExercise(name: "Row pattern", sets: "3 sets", repsOrTime: "8 to 12 reps", rest: "60 seconds", formCue: "Pull elbows back without shrugging.", easierOption: "Use a lighter band or shorter range.", harderOption: "Pause for 1 second at the top.", painSafeOption: "Switch to gentle band pull-aparts.")
+                ],
+                cooldown: ["Easy walk for 2 minutes", "Chest and hip flexor stretch", "Slow breathing for 60 seconds"],
                 systemImage: "figure.strengthtraining.traditional"
             )
         case .leaner:
             return WorkoutPlan(
                 title: "Strength plus easy finish",
+                focusArea: "Full body",
+                estimatedDurationMinutes: min(availableMinutes, 35),
+                intensityTarget: "Moderate",
+                reason: "For getting leaner, the best session today is repeatable strength work with an easy finish, not an all-out burn.",
                 summary: "For getting leaner, the best session is one you can recover from and repeat.",
                 action: "Use a short strength block, then add easy walking if time allows.",
-                warmup: "5 minutes brisk walking and dynamic mobility.",
-                mainWork: "20 to 30 minutes full-body strength, then easy walking if time remains.",
-                cooldown: "3 minutes slow breathing and light stretching.",
+                warmup: ["Brisk walk for 5 minutes", "Walking lunges or step-backs for 8 reps each side", "Arm swings and shoulder rolls"],
+                exercises: [
+                    WorkoutExercise(name: "Full-body circuit", sets: "3 rounds", repsOrTime: "Squats 10 reps, incline push-ups 8 reps, plank 20 seconds", rest: "45 to 60 seconds", formCue: "Stay steady enough that the last round still looks like the first.", easierOption: "Use 2 rounds or shorten the plank.", harderOption: "Add one rep per movement next round if form is clean.", painSafeOption: "Replace painful moves with walking and dead bug holds."),
+                    WorkoutExercise(name: "Easy finish", sets: "1 block", repsOrTime: "5 to 10 minutes walking", rest: "None needed", formCue: "Keep the pace comfortable and nasal-breathable.", easierOption: "Walk 3 minutes and stop cleanly.", harderOption: "Add 2 minutes if time remains.", painSafeOption: "Use gentle mobility instead of walking if joints feel off.")
+                ],
+                cooldown: ["Slow breathing for 90 seconds", "Light quad, hip, and chest stretching"],
                 systemImage: "figure.walk"
             )
         case .performance:
             return WorkoutPlan(
                 title: "Performance practice",
+                focusArea: "Skill and capacity",
+                estimatedDurationMinutes: min(availableMinutes, 40),
+                intensityTarget: "Moderate",
+                reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional without piling on unfocused volume.",
                 summary: "You have \(exerciseMinutesToday) exercise minutes logged today, so keep the work intentional.",
                 action: "Pick the main skill or lift first, then use accessories only if time and energy still feel good.",
-                warmup: "8 minutes movement prep specific to today's skill.",
-                mainWork: "Practice the main lift, run, or skill first, then add 1 to 2 supporting blocks.",
-                cooldown: "5 minutes easy movement and notes on how it felt.",
+                warmup: ["Easy movement for 5 minutes", "Dynamic mobility for the target skill", "Two light practice sets"],
+                exercises: [
+                    WorkoutExercise(name: "Main skill practice", sets: "4 sets", repsOrTime: "3 to 6 clean reps or 2-minute practice blocks", rest: "60 to 90 seconds", formCue: "Quality is the target; stop each set before speed or control drops.", easierOption: "Use fewer reps or a simpler variation.", harderOption: "Add one small practice block only if all sets stay sharp.", painSafeOption: "Switch to low-load technique drills."),
+                    WorkoutExercise(name: "Support block", sets: "2 sets", repsOrTime: "8 to 10 controlled reps", rest: "60 seconds", formCue: "Choose an accessory that supports the skill without draining you.", easierOption: "Do one set.", harderOption: "Add a second accessory only if time and energy remain.", painSafeOption: "Use mobility or breathing work instead.")
+                ],
+                cooldown: ["Easy movement for 3 minutes", "Write one quick note on how the session felt"],
                 systemImage: "flame.fill"
             )
         case .maintain:
             return WorkoutPlan(
                 title: "Balanced session",
+                focusArea: "Full body",
+                estimatedDurationMinutes: min(availableMinutes, 35),
+                intensityTarget: "Moderate",
+                reason: "Maintenance calls for a steady session that fits your day and leaves enough recovery for tomorrow.",
                 summary: "Maintenance calls for steady work that fits your day without needing a dramatic push.",
                 action: "Do a moderate full-body session or a brisk walk with a few mobility drills.",
-                warmup: "5 minutes easy movement.",
-                mainWork: "20 to 35 minutes moderate full-body work or a brisk walk.",
-                cooldown: "3 to 5 minutes mobility for hips, back, and shoulders.",
+                warmup: ["Easy movement for 5 minutes", "Hip circles and shoulder rolls", "Bodyweight squats for 10 reps"],
+                exercises: [
+                    WorkoutExercise(name: "Balanced strength block", sets: "3 rounds", repsOrTime: "Squat 8 reps, push 8 reps, row 10 reps", rest: "45 to 60 seconds", formCue: "Keep the pace calm and the reps clean.", easierOption: "Do 2 rounds or use easier variations.", harderOption: "Add one clean rep to each movement.", painSafeOption: "Replace uncomfortable moves with walking or gentle mobility."),
+                    WorkoutExercise(name: "Mobility finisher", sets: "1 block", repsOrTime: "5 minutes", rest: "As needed", formCue: "Move through comfortable ranges only.", easierOption: "Pick two stretches and hold gently.", harderOption: "Add controlled transitions between positions.", painSafeOption: "Skip any range that creates joint pain.")
+                ],
+                cooldown: ["Mobility for hips, back, and shoulders", "Slow breathing for 60 seconds"],
                 systemImage: "equal.circle.fill"
             )
         }
