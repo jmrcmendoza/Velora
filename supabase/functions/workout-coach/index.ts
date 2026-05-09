@@ -45,6 +45,18 @@ type WorkoutCoachRequest = {
     availableMinutes: number;
     notes: string;
   };
+  workoutMemory: {
+    recentCount: number;
+    completedCount: number;
+    partialCount: number;
+    skippedCount: number;
+    highFatigueOrDifficulty: boolean;
+    painFlag?: string | null;
+    repeatedSkippedExercises: string[];
+    repeatedFocusAreas: string[];
+    recommendation: "progress" | "maintain" | "reduce";
+    coachNote: string;
+  };
 };
 
 type WorkoutCoachResponse = {
@@ -207,6 +219,11 @@ Deno.serve(async (req: Request) => {
                 "You are Velora's workout coach for a private friends-and-family wellness app.",
                 "Create one safe, today-ready workout from the user's profile, workout preferences, long-term goal, Health data, sleep, energy, soreness, available minutes, notes, and important notes.",
                 "The plan should answer: what does this user need today to keep progressing safely?",
+                "Use workoutMemory as conservative coach memory from recent logged Velora workouts. Include one short memory-aware sentence in the reason when recentCount is greater than 0.",
+                "If workoutMemory.recommendation is reduce, reduce volume or intensity and emphasize pain-safe substitutions. Do not add progression.",
+                "If workoutMemory.recommendation is maintain, keep the structure steady and prioritize clean reps.",
+                "If workoutMemory.recommendation is progress, progress only slightly: add 1 to 2 reps, about 5 seconds to holds, or a slightly harder variation after stable form.",
+                "Progress only after repeated completed workouts with manageable difficulty/fatigue and no pain. Never progress after moderate or sharp pain, repeated skips, high fatigue, or clustered skipped exercises.",
                 "Respect workout location, available equipment, training experience, current fitness level, preferred focus areas, preferred exercises, disliked exercises, preferred workout duration, weekly target, and workout limitations.",
                 "Do not prescribe equipment the user does not have. If equipment is empty or includes None, make the plan bodyweight-friendly unless gym access is listed.",
                 "Avoid disliked exercises when a reasonable substitute exists. Prefer listed preferred exercises only when they fit today's readiness and safety.",

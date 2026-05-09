@@ -49,12 +49,14 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
         userId: UUID,
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
-        latestCheckIn: CheckIn
+        latestCheckIn: CheckIn,
+        workoutMemory: WorkoutMemorySummary?
     ) async throws -> WorkoutCoachResult {
         let request = WorkoutCoachRequest(
             profile: ProfilePayload(profile: profile),
             healthSnapshot: HealthSnapshotPayload(snapshot: healthSnapshot),
-            latestCheckIn: latestCheckIn
+            latestCheckIn: latestCheckIn,
+            workoutMemory: WorkoutMemoryPayload(workoutMemory ?? .empty)
         )
 
         let response: WorkoutCoachResponse = try await client.functions.invoke(
@@ -85,6 +87,7 @@ private struct WorkoutCoachRequest: Encodable {
     var profile: ProfilePayload
     var healthSnapshot: HealthSnapshotPayload
     var latestCheckIn: CheckIn
+    var workoutMemory: WorkoutMemoryPayload
 }
 
 private struct DietCoachResponse: Decodable {
@@ -95,6 +98,32 @@ private struct DietCoachResponse: Decodable {
 private struct WorkoutCoachResponse: Decodable {
     var plan: WorkoutPlan
     var model: String
+}
+
+private struct WorkoutMemoryPayload: Encodable {
+    var recentCount: Int
+    var completedCount: Int
+    var partialCount: Int
+    var skippedCount: Int
+    var highFatigueOrDifficulty: Bool
+    var painFlag: String?
+    var repeatedSkippedExercises: [String]
+    var repeatedFocusAreas: [String]
+    var recommendation: String
+    var coachNote: String
+
+    init(_ summary: WorkoutMemorySummary) {
+        recentCount = summary.recentCount
+        completedCount = summary.completedCount
+        partialCount = summary.partialCount
+        skippedCount = summary.skippedCount
+        highFatigueOrDifficulty = summary.highFatigueOrDifficulty
+        painFlag = summary.painFlag?.rawValue
+        repeatedSkippedExercises = summary.repeatedSkippedExercises
+        repeatedFocusAreas = summary.repeatedFocusAreas
+        recommendation = summary.recommendation.rawValue
+        coachNote = summary.coachNote
+    }
 }
 
 private struct ProfilePayload: Encodable {

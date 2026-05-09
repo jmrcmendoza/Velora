@@ -24,6 +24,19 @@ final class WorkoutLogSyncService: WorkoutLogSyncing {
         return rows.first?.workoutLog
     }
 
+    func fetchRecentWorkoutMemory(for userId: UUID, limit: Int) async throws -> [WorkoutMemoryEntry] {
+        let rows: [WorkoutMemoryRow] = try await client
+            .from("workout_logs")
+            .select("*, workout_coach_results(*)")
+            .eq("user_id", value: userId.uuidString)
+            .order("logged_at", ascending: false)
+            .limit(max(3, min(limit, 7)))
+            .execute()
+            .value
+
+        return rows.compactMap(\.workoutMemoryEntry)
+    }
+
     func saveWorkoutLog(_ log: WorkoutLog) async throws {
         let row = WorkoutLogRow(log: log)
 
@@ -31,6 +44,29 @@ final class WorkoutLogSyncService: WorkoutLogSyncing {
             .from("workout_logs")
             .upsert(row, onConflict: "workout_result_id")
             .execute()
+    }
+}
+
+private struct WorkoutMemoryRow: Codable {
+    var log: WorkoutLogRow
+    var workoutResult: WorkoutCoachResultRow?
+
+    enum CodingKeys: String, CodingKey {
+        case workoutResult = "workout_coach_results"
+    }
+
+    init(from decoder: Decoder) throws {
+        log = try WorkoutLogRow(from: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        workoutResult = try container.decodeIfPresent(WorkoutCoachResultRow.self, forKey: .workoutResult)
+    }
+
+    var workoutMemoryEntry: WorkoutMemoryEntry? {
+        guard let workoutResult else {
+            return nil
+        }
+
+        return WorkoutMemoryEntry(log: log.workoutLog, workoutResult: workoutResult.workoutCoachResult)
     }
 }
 
@@ -106,6 +142,48 @@ private struct WorkoutLogRow: Codable {
             updatedAt: updatedAt
         )
     }
+}
+
+private struct WorkoutCoachResultRow: Codable {
+    var id: UUID
+    var userId: UUID
+    var resultDate: String
+    var checkInId: UUID?
+    var result: WorkoutCoachResultPayload
+    var model: String
+    var createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case resultDate = "result_date"
+        case checkInId = "check_in_id"
+        case result
+        case model
+        case createdAt = "created_at"
+    }
+
+    var workoutCoachResult: WorkoutCoachResult {
+        WorkoutCoachResult(
+            id: id,
+            userId: userId,
+            resultDate: Self.date(from: resultDate),
+            checkInId: checkInId,
+            plan: result.plan,
+            model: model,
+            createdAt: createdAt ?? .now
+        )
+    }
+
+    private static func date(from key: String) -> Date {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return .now }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) ?? .now
+    }
+}
+
+private struct WorkoutCoachResultPayload: Codable {
+    var plan: WorkoutPlan
 }
 
 private extension WorkoutCompletionStatus {

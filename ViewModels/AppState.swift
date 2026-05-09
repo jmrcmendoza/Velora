@@ -23,6 +23,7 @@ final class AppState: ObservableObject {
     @Published var workoutCoachResultStatus = "Workout ready"
     @Published var workoutLog: WorkoutLog?
     @Published var workoutLogStatus = "Workout log ready"
+    @Published var workoutMemorySummary = WorkoutMemorySummary.empty
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
@@ -415,11 +416,13 @@ final class AppState: ObservableObject {
         do {
             workoutCoachResultStatus = "Loading workout"
             let service = try coachingResultFactory()
+            let memory = await fetchWorkoutMemorySummary(for: authenticatedUser.id)
             workoutCoachResult = try await service.generateWorkoutResult(
                 userId: authenticatedUser.id,
                 profile: profile,
                 healthSnapshot: healthSnapshot,
-                latestCheckIn: latestCheckIn
+                latestCheckIn: latestCheckIn,
+                workoutMemory: memory
             )
             workoutCoachResultStatus = workoutCoachResult?.model == "local-rules-v1" ? "Local workout ready" : "AI workout ready"
             await refreshWorkoutLog()
@@ -449,7 +452,22 @@ final class AppState: ObservableObject {
         let sync = try workoutLogSyncFactory()
         try await sync.saveWorkoutLog(log)
         workoutLog = log
+        workoutMemorySummary = await fetchWorkoutMemorySummary(for: log.userId)
         workoutLogStatus = "Workout log saved"
+    }
+
+    private func fetchWorkoutMemorySummary(for userId: UUID) async -> WorkoutMemorySummary {
+        do {
+            let sync = try workoutLogSyncFactory()
+            let entries = try await sync.fetchRecentWorkoutMemory(for: userId, limit: 7)
+            let summary = WorkoutMemorySummary(entries: entries)
+            workoutMemorySummary = summary
+            return summary
+        } catch {
+            workoutLogStatus = "Workout memory unavailable"
+            workoutMemorySummary = .empty
+            return .empty
+        }
     }
 
     func refreshDailyCoach() async {
@@ -496,6 +514,7 @@ final class AppState: ObservableObject {
         dietCoachResult = nil
         workoutCoachResult = nil
         workoutLog = nil
+        workoutMemorySummary = .empty
         workoutLogStatus = "Workout log ready"
         coachCards = CoachCard.placeholderCards
         healthSnapshot = .placeholder

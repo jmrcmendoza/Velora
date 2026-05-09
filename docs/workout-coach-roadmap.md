@@ -40,12 +40,15 @@ Status: implemented.
 
 ## Phase 4: Coach Memory and Progression
 
-- Use the last 3 to 7 completed Velora workouts when generating the next plan.
-- Progress only when prescribed work was completed, fatigue was manageable, no pain was reported, form was stable, and consistency is good.
-- Maintain when fatigue is moderate or high, the user barely completed the workout, form was shaky, sleep was poor, or discomfort appeared.
-- Regress when pain appears, fatigue is too high, multiple sets fail, several workouts are skipped, or recovery is poor.
+- Status: implemented.
+
+- Use the last 3 to 7 logged Velora workouts when generating the next plan.
+- Progress only when recent workouts were completed, fatigue was manageable, no pain was reported, and consistency is good.
+- Maintain when fatigue is moderate, completion was partial, feedback is unclear, sleep was poor, or mild discomfort appeared.
+- Reduce when pain appears, fatigue is too high, several workouts are skipped, or skipped exercises repeat around the same movement.
 - Progress gradually: add 1 to 2 reps, add 5 seconds to holds, add sets only after consistency, and use harder variations only after stable form.
 - Remember meaningful patterns such as shoulder discomfort during push-ups, morning workout preference, typical 30-minute availability, fatigue after leg days, moderate progression tolerance, chest/core preference, and dislike of HIIT.
+- Keep coach memory derived on demand from workout logs; do not persist a separate memory table yet.
 
 ## Future Guardrails
 

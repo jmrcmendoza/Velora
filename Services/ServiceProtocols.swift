@@ -58,6 +58,7 @@ protocol CoachingResultSyncing {
 
 protocol WorkoutLogSyncing {
     func fetchWorkoutLog(for workoutResultId: UUID) async throws -> WorkoutLog?
+    func fetchRecentWorkoutMemory(for userId: UUID, limit: Int) async throws -> [WorkoutMemoryEntry]
     func saveWorkoutLog(_ log: WorkoutLog) async throws
 }
 
@@ -90,6 +91,7 @@ protocol CoachingResultGenerating {
         userId: UUID,
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
-        latestCheckIn: CheckIn
+        latestCheckIn: CheckIn,
+        workoutMemory: WorkoutMemorySummary?
     ) async throws -> WorkoutCoachResult
 }
