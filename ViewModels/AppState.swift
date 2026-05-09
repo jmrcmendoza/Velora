@@ -21,6 +21,8 @@ final class AppState: ObservableObject {
     @Published var dietCoachResultStatus = "Diet Coach ready"
     @Published var workoutCoachResult: WorkoutCoachResult?
     @Published var workoutCoachResultStatus = "Workout ready"
+    @Published var workoutLog: WorkoutLog?
+    @Published var workoutLogStatus = "Workout log ready"
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
@@ -34,6 +36,7 @@ final class AppState: ObservableObject {
     private let importantNotesSyncFactory: () throws -> ImportantNotesSyncing
     private let checkInSyncFactory: () throws -> CheckInSyncing
     private let coachingResultFactory: () throws -> CoachingResultGenerating
+    private let workoutLogSyncFactory: () throws -> WorkoutLogSyncing
 
     init(
         healthService: HealthServicing = HealthKitService(),
@@ -47,7 +50,8 @@ final class AppState: ObservableObject {
         authServiceFactory: @escaping () throws -> AuthServicing = { try AuthService() },
         importantNotesSyncFactory: @escaping () throws -> ImportantNotesSyncing = { try ImportantNotesSyncService() },
         checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() },
-        coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() }
+        coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() },
+        workoutLogSyncFactory: @escaping () throws -> WorkoutLogSyncing = { try WorkoutLogSyncService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
@@ -61,6 +65,7 @@ final class AppState: ObservableObject {
         self.importantNotesSyncFactory = importantNotesSyncFactory
         self.checkInSyncFactory = checkInSyncFactory
         self.coachingResultFactory = coachingResultFactory
+        self.workoutLogSyncFactory = workoutLogSyncFactory
     }
 
     func restoreSessionIfAvailable() async {
@@ -128,7 +133,9 @@ final class AppState: ObservableObject {
         try await profileSyncFactory().upsertProfile(profile)
         if didChangeGoal {
             workoutCoachResult = nil
+            workoutLog = nil
             workoutCoachResultStatus = "Workout ready"
+            workoutLogStatus = "Workout log ready"
         }
         settingsSyncStatus = "Settings saved"
     }
@@ -140,7 +147,9 @@ final class AppState: ObservableObject {
         try await aiContextSyncFactory().upsertContext(for: updatedProfile)
         if shouldRefreshWorkout {
             workoutCoachResult = nil
+            workoutLog = nil
             workoutCoachResultStatus = "Workout ready"
+            workoutLogStatus = "Workout log ready"
         }
         settingsSyncStatus = "Profile saved"
     }
@@ -372,7 +381,9 @@ final class AppState: ObservableObject {
         latestCheckIn = checkIn
         checkInSyncStatus = "Workout context saved"
         workoutCoachResult = nil
+        workoutLog = nil
         workoutCoachResultStatus = "Workout ready"
+        workoutLogStatus = "Workout log ready"
     }
 
     func refreshDietCoachResult() async {
@@ -411,9 +422,34 @@ final class AppState: ObservableObject {
                 latestCheckIn: latestCheckIn
             )
             workoutCoachResultStatus = workoutCoachResult?.model == "local-rules-v1" ? "Local workout ready" : "AI workout ready"
+            await refreshWorkoutLog()
         } catch {
             workoutCoachResultStatus = error.localizedDescription
         }
+    }
+
+    func refreshWorkoutLog() async {
+        guard let workoutResultId = workoutCoachResult?.id else {
+            workoutLog = nil
+            workoutLogStatus = "No workout log yet"
+            return
+        }
+
+        do {
+            workoutLogStatus = "Loading workout log"
+            let sync = try workoutLogSyncFactory()
+            workoutLog = try await sync.fetchWorkoutLog(for: workoutResultId)
+            workoutLogStatus = workoutLog == nil ? "No workout log yet" : "Workout log saved"
+        } catch {
+            workoutLogStatus = error.localizedDescription
+        }
+    }
+
+    func saveWorkoutLog(_ log: WorkoutLog) async throws {
+        let sync = try workoutLogSyncFactory()
+        try await sync.saveWorkoutLog(log)
+        workoutLog = log
+        workoutLogStatus = "Workout log saved"
     }
 
     func refreshDailyCoach() async {
@@ -459,6 +495,8 @@ final class AppState: ObservableObject {
         latestCheckIn = nil
         dietCoachResult = nil
         workoutCoachResult = nil
+        workoutLog = nil
+        workoutLogStatus = "Workout log ready"
         coachCards = CoachCard.placeholderCards
         healthSnapshot = .placeholder
         healthTrends = .placeholder

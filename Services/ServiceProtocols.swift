@@ -56,6 +56,11 @@ protocol CoachingResultSyncing {
     func saveWorkoutResult(_ result: WorkoutCoachResult) async throws
 }
 
+protocol WorkoutLogSyncing {
+    func fetchWorkoutLog(for workoutResultId: UUID) async throws -> WorkoutLog?
+    func saveWorkoutLog(_ log: WorkoutLog) async throws
+}
+
 @MainActor
 protocol HealthServicing {
     func requestReadAuthorizationIfNeeded() async throws

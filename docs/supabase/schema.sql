@@ -179,6 +179,55 @@ create table public.coach_cards (
   created_at timestamptz not null default now()
 );
 
+create table public.diet_coach_results (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  result_date date not null,
+  result jsonb not null,
+  model text not null,
+  context_key text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, result_date)
+);
+
+create table public.workout_coach_results (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  result_date date not null,
+  check_in_id uuid references public.check_ins(id) on delete set null,
+  result jsonb not null,
+  model text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, result_date)
+);
+
+create table public.workout_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  workout_result_id uuid not null references public.workout_coach_results(id) on delete cascade,
+  logged_at timestamptz not null default now(),
+  status text not null default 'completed',
+  actual_duration_minutes integer not null default 0 check (actual_duration_minutes between 0 and 240),
+  difficulty_rating integer check (difficulty_rating between 1 and 10),
+  fatigue_rating integer check (fatigue_rating between 1 and 10),
+  pain_level text not null default 'none',
+  pain_note text not null default '',
+  skipped_exercises text[] not null default '{}',
+  post_workout_energy_level integer check (post_workout_energy_level between 1 and 5),
+  reflection_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (workout_result_id),
+  constraint workout_logs_status_check check (
+    status in ('completed', 'partial', 'skipped')
+  ),
+  constraint workout_logs_pain_level_check check (
+    pain_level in ('none', 'mild', 'moderate', 'sharp')
+  )
+);
+
 alter table public.ai_context_states
   add constraint ai_context_states_last_snapshot_fk
   foreign key (last_coach_snapshot_id)
@@ -191,6 +240,10 @@ create index meal_records_user_captured_idx on public.meal_records(user_id, capt
 create index check_ins_user_checked_in_idx on public.check_ins(user_id, checked_in_at desc);
 create index coach_snapshots_user_date_idx on public.coach_snapshots(user_id, snapshot_date desc);
 create index coach_cards_snapshot_idx on public.coach_cards(snapshot_id, sort_order);
+create index diet_coach_results_user_date_idx on public.diet_coach_results(user_id, result_date desc);
+create index workout_coach_results_user_date_idx on public.workout_coach_results(user_id, result_date desc);
+create index workout_logs_user_logged_at_idx on public.workout_logs(user_id, logged_at desc);
+create index workout_logs_workout_result_idx on public.workout_logs(workout_result_id);
 
 create trigger profiles_set_updated_at
 before update on public.profiles
@@ -216,6 +269,18 @@ create trigger check_ins_set_updated_at
 before update on public.check_ins
 for each row execute function public.set_updated_at();
 
+create trigger diet_coach_results_set_updated_at
+before update on public.diet_coach_results
+for each row execute function public.set_updated_at();
+
+create trigger workout_coach_results_set_updated_at
+before update on public.workout_coach_results
+for each row execute function public.set_updated_at();
+
+create trigger workout_logs_set_updated_at
+before update on public.workout_logs
+for each row execute function public.set_updated_at();
+
 alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.important_notes enable row level security;
@@ -224,6 +289,9 @@ alter table public.meal_records enable row level security;
 alter table public.check_ins enable row level security;
 alter table public.coach_snapshots enable row level security;
 alter table public.coach_cards enable row level security;
+alter table public.diet_coach_results enable row level security;
+alter table public.workout_coach_results enable row level security;
+alter table public.workout_logs enable row level security;
 
 create policy "Users can read their profile"
 on public.profiles for select
@@ -285,5 +353,20 @@ with check (auth.uid() = user_id);
 
 create policy "Users can manage their coach cards"
 on public.coach_cards for all
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can manage their diet coach results"
+on public.diet_coach_results for all
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can manage their workout coach results"
+on public.workout_coach_results for all
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can manage their workout logs"
+on public.workout_logs for all
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);

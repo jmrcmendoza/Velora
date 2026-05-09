@@ -44,6 +44,8 @@
 		100000000000000000000035 /* CoachingResultService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000038 /* CoachingResultService.swift */; };
 		100000000000000000000036 /* EdgeCoachingResultService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000039 /* EdgeCoachingResultService.swift */; };
 		100000000000000000000037 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000040 /* Assets.xcassets */; };
+		100000000000000000000038 /* WorkoutLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041 /* WorkoutLog.swift */; };
+		100000000000000000000039 /* WorkoutLogSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000042 /* WorkoutLogSyncService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -87,6 +89,8 @@
 		200000000000000000000038 /* CoachingResultService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingResultService.swift; sourceTree = "<group>"; };
 		200000000000000000000039 /* EdgeCoachingResultService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeCoachingResultService.swift; sourceTree = "<group>"; };
 		200000000000000000000040 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		200000000000000000000041 /* WorkoutLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLog.swift; sourceTree = "<group>"; };
+		200000000000000000000042 /* WorkoutLogSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLogSyncService.swift; sourceTree = "<group>"; };
 		4F4D6E4EB4AB42F188425DC1 /* Velora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -129,6 +133,7 @@
 				200000000000000000000005 /* HealthSnapshot.swift */,
 				200000000000000000000007 /* MealModels.swift */,
 				200000000000000000000004 /* UserProfile.swift */,
+				200000000000000000000041 /* WorkoutLog.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -153,6 +158,7 @@
 				200000000000000000000019 /* ProfileSyncService.swift */,
 				200000000000000000000009 /* ServiceProtocols.swift */,
 				200000000000000000000016 /* SupabaseService.swift */,
+				200000000000000000000042 /* WorkoutLogSyncService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -307,6 +313,8 @@
 				100000000000000000000034 /* CoachingResultSyncService.swift in Sources */,
 				100000000000000000000035 /* CoachingResultService.swift in Sources */,
 				100000000000000000000036 /* EdgeCoachingResultService.swift in Sources */,
+				100000000000000000000038 /* WorkoutLog.swift in Sources */,
+				100000000000000000000039 /* WorkoutLogSyncService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

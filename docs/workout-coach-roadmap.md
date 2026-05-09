@@ -30,10 +30,13 @@ Status: implemented.
 
 ## Phase 3: Post-Workout Intelligence
 
-- Add a completion check-in after generated workouts.
-- Track exercises completed, reps and sets completed, skipped exercises, session duration, difficulty rating, fatigue rating, pain or discomfort, energy later in the day, and user comments.
-- Summarize what improved, what stayed stable, what needs attention, and whether the next workout should progress, maintain, or reduce.
+- Status: implemented.
+
+- Add a quick completion check-in after generated workouts.
+- Track completed, partial, or skipped status, skipped exercises, session duration, difficulty rating, fatigue rating, pain or discomfort, energy later in the day, and user comments.
+- Summarize locally whether the next workout should likely progress, maintain, or reduce.
 - Never punish missed workouts or double volume to compensate. Restart with a manageable session and rebuild momentum.
+- Do not feed completion history into workout generation yet.
 
 ## Phase 4: Coach Memory and Progression
 
