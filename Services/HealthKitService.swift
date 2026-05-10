@@ -151,8 +151,9 @@ final class HealthKitService: HealthServicing {
         }
 
         let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
-        if requestStatus == .shouldRequest ||
-            shareTypes.contains(where: { healthStore.authorizationStatus(for: $0) != .sharingAuthorized }) {
+        let didRequestNutritionWrite = authorizationMemory.bool(forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
+
+        if requestStatus == .shouldRequest && !didRequestNutritionWrite {
             try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
             authorizationMemory.set(true, forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
         }

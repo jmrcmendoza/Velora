@@ -59,7 +59,7 @@ final class MealPhotoStorageService: MealPhotoStoring {
     }
 
     func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String {
-        let path = "\(userId.uuidString)/latest-meal.jpg"
+        let path = "\(userId.uuidString)/\(mealId.uuidString).jpg"
 
         try await client.storage
             .from(bucketName)

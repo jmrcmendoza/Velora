@@ -262,13 +262,23 @@ final class AppState: ObservableObject {
             healthKitSampleIds: []
         )
 
+        var healthWritebackFailed = false
         if writeToAppleHealth {
-            let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
-            meal.healthKitWriteStatus = .saved
-            meal.healthKitSampleIds = sampleIds
+            do {
+                let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
+                meal.healthKitWriteStatus = .saved
+                meal.healthKitSampleIds = sampleIds
+            } catch {
+                meal.healthKitWriteStatus = .failed
+                meal.healthKitSampleIds = []
+                healthWritebackFailed = true
+            }
         }
 
         try await saveMeal(meal)
+        if healthWritebackFailed {
+            mealSyncStatus = "Meal saved. Apple Health write access is off."
+        }
     }
 
     private func saveLocalMealPhoto(_ imageData: Data, mealId: UUID) -> String? {
@@ -323,7 +333,7 @@ final class AppState: ObservableObject {
 
         var hydrated: [MealRecord] = []
         for var meal in meals {
-            if meal.localPhotoPath == nil, let storagePath = meal.photoStoragePath {
+            if shouldHydrateMealPhoto(meal), let storagePath = meal.photoStoragePath {
                 do {
                     let data = try await storage.downloadMealPhoto(storagePath: storagePath)
                     meal.localPhotoPath = saveLocalMealPhoto(data, mealId: meal.id)
@@ -334,6 +344,18 @@ final class AppState: ObservableObject {
             hydrated.append(meal)
         }
         return hydrated
+    }
+
+    private func shouldHydrateMealPhoto(_ meal: MealRecord) -> Bool {
+        guard meal.photoStoragePath != nil else {
+            return false
+        }
+
+        guard let localPhotoPath = meal.localPhotoPath else {
+            return true
+        }
+
+        return !FileManager.default.fileExists(atPath: localPhotoPath)
     }
 
     private func syncMealAIContextIfNeeded() async {

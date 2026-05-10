@@ -23,7 +23,11 @@ struct MealRecord: Identifiable, Codable, Equatable {
     var healthKitSampleIds: [String]
 
     var displayPhotoPath: String? {
-        localPhotoPath
+        guard let localPhotoPath, FileManager.default.fileExists(atPath: localPhotoPath) else {
+            return nil
+        }
+
+        return localPhotoPath
     }
 }
 
