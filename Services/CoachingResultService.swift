@@ -31,11 +31,13 @@ final class CoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         meals: [MealRecord],
-        latestCheckIn: CheckIn?
+        latestCheckIn: CheckIn?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> DietCoachResult {
         let mealContext = MealAIContext(meals: meals)
+        let currentContextKey = Self.dietContextKey(mealContext: mealContext, coachMemory: coachMemory)
         let savedResult = try await syncService.fetchDietResult(for: userId, on: .now)
-        if let saved = savedResult, shouldReuseSavedResult(saved, currentContextKey: mealContext.contextKey) {
+        if let saved = savedResult, shouldReuseSavedResult(saved, currentContextKey: currentContextKey) {
             return saved
         }
 
@@ -44,10 +46,11 @@ final class CoachingResultService: CoachingResultGenerating {
             profile: profile,
             healthSnapshot: healthSnapshot,
             meals: meals,
-            latestCheckIn: latestCheckIn
+            latestCheckIn: latestCheckIn,
+            coachMemory: coachMemory
         )
         var result = generated
-        result.contextKey = mealContext.contextKey
+        result.contextKey = currentContextKey
         try await syncService.saveDietResult(result)
         return result
     }
@@ -57,10 +60,12 @@ final class CoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         latestCheckIn: CheckIn,
-        workoutMemory: WorkoutMemorySummary?
+        workoutMemory: WorkoutMemorySummary?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> WorkoutCoachResult {
+        let currentContextKey = Self.workoutContextKey(latestCheckIn: latestCheckIn, coachMemory: coachMemory)
         let savedResult = try await syncService.fetchWorkoutResult(for: userId, on: .now)
-        if let saved = savedResult, shouldReuseSavedWorkoutResult(model: saved.model) {
+        if let saved = savedResult, shouldReuseSavedWorkoutResult(saved, currentContextKey: currentContextKey) {
             return saved
         }
 
@@ -69,18 +74,21 @@ final class CoachingResultService: CoachingResultGenerating {
             profile: profile,
             healthSnapshot: healthSnapshot,
             latestCheckIn: latestCheckIn,
-            workoutMemory: workoutMemory
+            workoutMemory: workoutMemory,
+            coachMemory: coachMemory
         )
-        try await syncService.saveWorkoutResult(generated)
-        return generated
+        var result = generated
+        result.contextKey = currentContextKey
+        try await syncService.saveWorkoutResult(result)
+        return result
     }
 
     private func shouldReuseSavedResult(_ result: DietCoachResult, currentContextKey: String) -> Bool {
         result.contextKey == currentContextKey && (!isAICoachingEnabled || result.model != "local-rules-v1")
     }
 
-    private func shouldReuseSavedWorkoutResult(model: String) -> Bool {
-        !isAICoachingEnabled || model != "local-rules-v1"
+    private func shouldReuseSavedWorkoutResult(_ result: WorkoutCoachResult, currentContextKey: String) -> Bool {
+        result.contextKey == currentContextKey && (!isAICoachingEnabled || result.model != "local-rules-v1")
     }
 
     private func makeDietResult(
@@ -88,7 +96,8 @@ final class CoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         meals: [MealRecord],
-        latestCheckIn: CheckIn?
+        latestCheckIn: CheckIn?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> DietCoachResult {
         guard isAICoachingEnabled, let remoteService else {
             return Self.localDietResult(
@@ -97,6 +106,7 @@ final class CoachingResultService: CoachingResultGenerating {
                 healthSnapshot: healthSnapshot,
                 meals: meals,
                 latestCheckIn: latestCheckIn,
+                coachMemory: coachMemory,
                 calendar: calendar
             )
         }
@@ -107,7 +117,8 @@ final class CoachingResultService: CoachingResultGenerating {
                 profile: profile,
                 healthSnapshot: healthSnapshot,
                 meals: meals,
-                latestCheckIn: latestCheckIn
+                latestCheckIn: latestCheckIn,
+                coachMemory: coachMemory
             )
         } catch {
             return Self.localDietResult(
@@ -116,6 +127,7 @@ final class CoachingResultService: CoachingResultGenerating {
                 healthSnapshot: healthSnapshot,
                 meals: meals,
                 latestCheckIn: latestCheckIn,
+                coachMemory: coachMemory,
                 calendar: calendar
             )
         }
@@ -126,7 +138,8 @@ final class CoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         latestCheckIn: CheckIn,
-        workoutMemory: WorkoutMemorySummary?
+        workoutMemory: WorkoutMemorySummary?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> WorkoutCoachResult {
         guard isAICoachingEnabled, let remoteService else {
             return Self.localWorkoutResult(
@@ -135,6 +148,7 @@ final class CoachingResultService: CoachingResultGenerating {
                 healthSnapshot: healthSnapshot,
                 latestCheckIn: latestCheckIn,
                 workoutMemory: workoutMemory,
+                coachMemory: coachMemory,
                 calendar: calendar
             )
         }
@@ -145,7 +159,8 @@ final class CoachingResultService: CoachingResultGenerating {
                 profile: profile,
                 healthSnapshot: healthSnapshot,
                 latestCheckIn: latestCheckIn,
-                workoutMemory: workoutMemory
+                workoutMemory: workoutMemory,
+                coachMemory: coachMemory
             )
         } catch {
             return Self.localWorkoutResult(
@@ -154,9 +169,24 @@ final class CoachingResultService: CoachingResultGenerating {
                 healthSnapshot: healthSnapshot,
                 latestCheckIn: latestCheckIn,
                 workoutMemory: workoutMemory,
+                coachMemory: coachMemory,
                 calendar: calendar
             )
         }
+    }
+
+    private static func dietContextKey(mealContext: MealAIContext, coachMemory: CoachMemorySummary?) -> String {
+        [mealContext.contextKey, coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey].joined(separator: ":")
+    }
+
+    private static func workoutContextKey(latestCheckIn: CheckIn, coachMemory: CoachMemorySummary?) -> String {
+        [
+            latestCheckIn.id.uuidString,
+            "\(latestCheckIn.energyLevel)",
+            "\(latestCheckIn.sorenessLevel)",
+            "\(latestCheckIn.availableMinutes)",
+            coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey
+        ].joined(separator: ":")
     }
 }
 
@@ -167,9 +197,11 @@ extension CoachingResultService {
         healthSnapshot: HealthSnapshot,
         meals: [MealRecord],
         latestCheckIn: CheckIn?,
+        coachMemory: CoachMemorySummary? = nil,
         calendar: Calendar = .current
     ) -> DietCoachResult {
         let totals = meals.isEmpty ? healthSnapshot.dietaryTotals : meals.dietaryTotals
+        let memory = coachMemory ?? .empty
         var insights: [DietCoachInsight] = []
 
         if meals.isEmpty {
@@ -202,6 +234,18 @@ extension CoachingResultService {
                     action: "Keep the next choice simple: protein, fiber, and enough carbs if you still have activity ahead.",
                     systemImage: "checkmark.seal.fill",
                     tone: .positive
+                )
+            )
+        }
+
+        if memory.memoryKey != CoachMemorySummary.empty.memoryKey {
+            insights.append(
+                DietCoachInsight(
+                    title: "Use the pattern",
+                    summary: memory.nutritionPatterns.note,
+                    action: "Let the next meal support the pattern without overcorrecting for earlier choices.",
+                    systemImage: "chart.line.uptrend.xyaxis",
+                    tone: memory.safetyFlags.isEmpty ? .steady : .attention
                 )
             )
         }
@@ -264,6 +308,7 @@ extension CoachingResultService {
         healthSnapshot: HealthSnapshot,
         latestCheckIn: CheckIn,
         workoutMemory: WorkoutMemorySummary? = nil,
+        coachMemory: CoachMemorySummary? = nil,
         calendar: Calendar = .current
     ) -> WorkoutCoachResult {
         WorkoutCoachResult(
@@ -277,9 +322,11 @@ extension CoachingResultService {
                 availableMinutes: latestCheckIn.availableMinutes,
                 profile: profile,
                 exerciseMinutesToday: healthSnapshot.exerciseMinutes,
-                workoutMemory: workoutMemory
+                workoutMemory: workoutMemory,
+                coachMemory: coachMemory
             ),
             model: "local-rules-v1",
+            contextKey: nil,
             createdAt: .now
         )
     }
@@ -290,7 +337,8 @@ extension CoachingResultService {
         availableMinutes: Int,
         profile: UserProfile,
         exerciseMinutesToday: Int,
-        workoutMemory: WorkoutMemorySummary? = nil
+        workoutMemory: WorkoutMemorySummary? = nil,
+        coachMemory: CoachMemorySummary? = nil
     ) -> WorkoutPlan {
         let usableMinutes = max(min(availableMinutes, profile.preferredWorkoutDurationMinutes), 5)
         let duration = min(usableMinutes, usableMinutes < 15 ? 12 : 35)
@@ -302,6 +350,7 @@ extension CoachingResultService {
         let limitationCue = profile.workoutLimitationsNote.isEmpty ? "Stop before form breaks." : "Respect your limitation note: \(profile.workoutLimitationsNote)"
         let memory = workoutMemory ?? .empty
         let memoryReason = memory.recentCount > 0 ? " \(memory.coachNote)" : ""
+        let sharedMemoryReason = coachMemory?.safetyFlags.isEmpty == false ? " Shared memory also flags \(coachMemory?.safetyFlags.joined(separator: ", ") ?? "recovery constraints")." : ""
         let shouldProgressFromMemory = memory.recommendation == .progress
 
         if memory.recommendation == .reduce {
@@ -310,7 +359,7 @@ extension CoachingResultService {
                 focusArea: "Recovery",
                 estimatedDurationMinutes: min(availableMinutes, 30),
                 intensityTarget: "Easy",
-                reason: "Recent workout logs suggest reducing pressure today.\(memoryReason)",
+                reason: "Recent workout logs suggest reducing pressure today.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Recent feedback points toward a lighter day, so this keeps momentum without adding strain.",
                 action: "Use easy movement and pain-safe options. Stop before form or comfort changes.",
                 warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable range"],
@@ -337,7 +386,7 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: duration,
                 intensityTarget: "Easy",
-                reason: "You have a small window and usually train \(profile.workoutLocation.rawValue.lowercased()), so this keeps the habit alive without pretending it is a full workout.\(memoryReason)",
+                reason: "You have a small window and usually train \(profile.workoutLocation.rawValue.lowercased()), so this keeps the habit alive without pretending it is a full workout.\(memoryReason)\(sharedMemoryReason)",
                 summary: "You have a small workout window, so the useful move is consistency, not a full routine.",
                 action: "Use the next \(duration) minutes for easy movement, one simple strength circuit, then stop cleanly.",
                 warmup: ["March in place for 60 seconds", "Arm circles for 30 seconds each direction", "Bodyweight good mornings for 60 seconds"],
@@ -364,7 +413,7 @@ extension CoachingResultService {
                 focusArea: "Recovery",
                 estimatedDurationMinutes: min(availableMinutes, 30),
                 intensityTarget: "Easy",
-                reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality in a \(profile.workoutLocation.rawValue.lowercased()) setting.\(memoryReason)",
+                reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality in a \(profile.workoutLocation.rawValue.lowercased()) setting.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Energy or soreness suggests a lighter day. This keeps momentum without forcing intensity.",
                 action: "Choose mobility, an easy walk, or light zone 2 work. Keep effort conversational.",
                 warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable depth"],
@@ -392,7 +441,7 @@ extension CoachingResultService {
                 focusArea: "Strength",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "Your goal supports strength work today, and your \(profile.trainingExperience.rawValue.lowercased()) training background calls for controlled sets with room left in reserve.\(memoryReason)",
+                reason: "Your goal supports strength work today, and your \(profile.trainingExperience.rawValue.lowercased()) training background calls for controlled sets with room left in reserve.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Your goal supports a strength session today, and your readiness looks workable.",
                 action: "Prioritize compound movements, leave a little energy in reserve, and keep form crisp.",
                 warmup: ["Light cardio for 5 minutes", "Hip hinges for 10 reps", "Incline push-up ramp-up set", "Bodyweight squats for 10 reps"],
@@ -410,7 +459,7 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "For getting leaner, the best session today is repeatable \(profile.workoutLocation.rawValue.lowercased()) work with an easy finish, not an all-out burn.\(memoryReason)",
+                reason: "For getting leaner, the best session today is repeatable \(profile.workoutLocation.rawValue.lowercased()) work with an easy finish, not an all-out burn.\(memoryReason)\(sharedMemoryReason)",
                 summary: "For getting leaner, the best session is one you can recover from and repeat.",
                 action: "Use a short strength block, then add easy walking if time allows.",
                 warmup: ["Brisk walk for 5 minutes", "Walking lunges or step-backs for 8 reps each side", "Arm swings and shoulder rolls"],
@@ -427,7 +476,7 @@ extension CoachingResultService {
                 focusArea: "Skill and capacity",
                 estimatedDurationMinutes: min(availableMinutes, 40),
                 intensityTarget: "Moderate",
-                reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional around your \(profile.currentFitnessLevel.rawValue.lowercased()) fitness level.\(memoryReason)",
+                reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional around your \(profile.currentFitnessLevel.rawValue.lowercased()) fitness level.\(memoryReason)\(sharedMemoryReason)",
                 summary: "You have \(exerciseMinutesToday) exercise minutes logged today, so keep the work intentional.",
                 action: "Pick the main skill or lift first, then use accessories only if time and energy still feel good.",
                 warmup: ["Easy movement for 5 minutes", "Dynamic mobility for the target skill", "Two light practice sets"],
@@ -444,7 +493,7 @@ extension CoachingResultService {
                 focusArea: "Full body",
                 estimatedDurationMinutes: min(availableMinutes, 35),
                 intensityTarget: "Moderate",
-                reason: "Maintenance calls for a steady \(profile.workoutLocation.rawValue.lowercased()) session that fits your day and leaves enough recovery for tomorrow.\(memoryReason)",
+                reason: "Maintenance calls for a steady \(profile.workoutLocation.rawValue.lowercased()) session that fits your day and leaves enough recovery for tomorrow.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Maintenance calls for steady work that fits your day without needing a dramatic push.",
                 action: "Do a moderate full-body session or a brisk walk with a few mobility drills.",
                 warmup: ["Easy movement for 5 minutes", "Hip circles and shoulder rolls", "Bodyweight squats for 10 reps"],

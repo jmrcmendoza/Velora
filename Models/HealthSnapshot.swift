@@ -70,7 +70,16 @@ struct HealthSnapshot: Codable, Equatable {
             )
         ],
         bodyMassKg: nil,
-        dietaryTotals: DietaryTotals(caloriesKcal: 1280, proteinG: 82, carbsG: 146, fatG: 38)
+        dietaryTotals: DietaryTotals(
+            caloriesKcal: 1280,
+            proteinG: 82,
+            carbsG: 146,
+            fatG: 38,
+            fiberG: 18,
+            sugarG: 42,
+            saturatedFatG: 11,
+            sodiumMg: 1560
+        )
     )
 }
 
@@ -88,6 +97,53 @@ struct DietaryTotals: Codable, Equatable {
     var proteinG: Double
     var carbsG: Double
     var fatG: Double
+    var fiberG: Double
+    var sugarG: Double
+    var saturatedFatG: Double
+    var sodiumMg: Double
+
+    enum CodingKeys: String, CodingKey {
+        case caloriesKcal
+        case proteinG
+        case carbsG
+        case fatG
+        case fiberG
+        case sugarG
+        case saturatedFatG
+        case sodiumMg
+    }
+
+    init(
+        caloriesKcal: Double,
+        proteinG: Double,
+        carbsG: Double,
+        fatG: Double,
+        fiberG: Double = 0,
+        sugarG: Double = 0,
+        saturatedFatG: Double = 0,
+        sodiumMg: Double = 0
+    ) {
+        self.caloriesKcal = caloriesKcal
+        self.proteinG = proteinG
+        self.carbsG = carbsG
+        self.fatG = fatG
+        self.fiberG = fiberG
+        self.sugarG = sugarG
+        self.saturatedFatG = saturatedFatG
+        self.sodiumMg = sodiumMg
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        caloriesKcal = try container.decode(Double.self, forKey: .caloriesKcal)
+        proteinG = try container.decode(Double.self, forKey: .proteinG)
+        carbsG = try container.decode(Double.self, forKey: .carbsG)
+        fatG = try container.decode(Double.self, forKey: .fatG)
+        fiberG = try container.decodeIfPresent(Double.self, forKey: .fiberG) ?? 0
+        sugarG = try container.decodeIfPresent(Double.self, forKey: .sugarG) ?? 0
+        saturatedFatG = try container.decodeIfPresent(Double.self, forKey: .saturatedFatG) ?? 0
+        sodiumMg = try container.decodeIfPresent(Double.self, forKey: .sodiumMg) ?? 0
+    }
 
     static let zero = DietaryTotals(caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0)
 }

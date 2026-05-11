@@ -119,6 +119,18 @@ create table public.ai_context_states (
   updated_at timestamptz not null default now()
 );
 
+create table public.coach_memory (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  summary text not null default '',
+  nutrition_patterns jsonb not null default '{}'::jsonb,
+  movement_patterns jsonb not null default '{}'::jsonb,
+  readiness_patterns jsonb not null default '{}'::jsonb,
+  safety_flags text[] not null default '{}',
+  memory_key text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table public.meal_records (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -132,6 +144,10 @@ create table public.meal_records (
   protein_g numeric(8,2),
   carbs_g numeric(8,2),
   fat_g numeric(8,2),
+  fiber_g numeric(8,2),
+  sugar_g numeric(8,2),
+  saturated_fat_g numeric(8,2),
+  sodium_mg numeric(8,2),
   confidence numeric(4,3),
   assumptions text[] not null default '{}',
   healthkit_write_status public.healthkit_write_status not null default 'not_requested',
@@ -198,6 +214,7 @@ create table public.workout_coach_results (
   check_in_id uuid references public.check_ins(id) on delete set null,
   result jsonb not null,
   model text not null,
+  context_key text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, result_date)
@@ -261,6 +278,10 @@ create trigger ai_context_states_set_updated_at
 before update on public.ai_context_states
 for each row execute function public.set_updated_at();
 
+create trigger coach_memory_set_updated_at
+before update on public.coach_memory
+for each row execute function public.set_updated_at();
+
 create trigger meal_records_set_updated_at
 before update on public.meal_records
 for each row execute function public.set_updated_at();
@@ -285,6 +306,7 @@ alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.important_notes enable row level security;
 alter table public.ai_context_states enable row level security;
+alter table public.coach_memory enable row level security;
 alter table public.meal_records enable row level security;
 alter table public.check_ins enable row level security;
 alter table public.coach_snapshots enable row level security;
@@ -318,6 +340,11 @@ with check (auth.uid() = user_id);
 
 create policy "Users can manage their AI context state"
 on public.ai_context_states for all
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can manage their coach memory"
+on public.coach_memory for all
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
 

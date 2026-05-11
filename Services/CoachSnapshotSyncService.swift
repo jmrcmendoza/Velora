@@ -39,8 +39,12 @@ final class CoachSnapshotSyncService: CoachSnapshotSyncing {
         return snapshotRow.snapshot(cards: cardRows.map(\.card), calendar: calendar)
     }
 
-    func saveSnapshot(_ snapshot: CoachSnapshot) async throws {
-        let snapshotRow = CoachSnapshotRow(snapshot: snapshot, snapshotDate: dateKey(for: snapshot.snapshotDate))
+    func saveSnapshot(_ snapshot: CoachSnapshot, coachMemory: CoachMemorySummary?) async throws {
+        let snapshotRow = CoachSnapshotRow(
+            snapshot: snapshot,
+            snapshotDate: dateKey(for: snapshot.snapshotDate),
+            coachMemory: coachMemory
+        )
         let cardRows = snapshot.cards.enumerated().map { index, card in
             CoachCardRow(userId: snapshot.userId, snapshotId: snapshot.id, card: card, sortOrder: index)
         }
@@ -94,12 +98,16 @@ private struct CoachSnapshotRow: Codable {
         case createdAt = "created_at"
     }
 
-    init(snapshot: CoachSnapshot, snapshotDate: String) {
+    init(snapshot: CoachSnapshot, snapshotDate: String, coachMemory: CoachMemorySummary?) {
         id = snapshot.id
         userId = snapshot.userId
         self.snapshotDate = snapshotDate
         healthSnapshot = snapshot.healthSnapshot
-        aiContextState = CoachSnapshotContext(source: "local_rules", generatedAt: snapshot.createdAt)
+        aiContextState = CoachSnapshotContext(
+            source: snapshot.model,
+            generatedAt: snapshot.createdAt,
+            coachMemory: coachMemory
+        )
         model = snapshot.model
         createdAt = snapshot.createdAt
     }
@@ -112,6 +120,7 @@ private struct CoachSnapshotRow: Codable {
             healthSnapshot: healthSnapshot,
             cards: cards,
             model: model,
+            coachMemoryKey: aiContextState.coachMemoryKey,
             createdAt: createdAt ?? .now
         )
     }
@@ -129,10 +138,21 @@ private struct CoachSnapshotRow: Codable {
 private struct CoachSnapshotContext: Codable {
     var source: String
     var generatedAt: Date
+    var coachMemoryKey: String?
+    var coachMemory: CoachMemoryPromptPayload?
 
     enum CodingKeys: String, CodingKey {
         case source
         case generatedAt = "generated_at"
+        case coachMemoryKey = "coach_memory_key"
+        case coachMemory = "coach_memory"
+    }
+
+    init(source: String, generatedAt: Date, coachMemory: CoachMemorySummary?) {
+        self.source = source
+        self.generatedAt = generatedAt
+        coachMemoryKey = coachMemory?.memoryKey
+        self.coachMemory = coachMemory?.promptPayload
     }
 }
 

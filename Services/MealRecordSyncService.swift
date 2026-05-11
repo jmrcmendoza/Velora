@@ -88,6 +88,10 @@ private struct MealRecordRow: Codable {
     var proteinG: Double
     var carbsG: Double
     var fatG: Double
+    var fiberG: Double?
+    var sugarG: Double?
+    var saturatedFatG: Double?
+    var sodiumMg: Double?
     var confidence: Double
     var assumptions: [String]
     var healthkitWriteStatus: String
@@ -106,6 +110,10 @@ private struct MealRecordRow: Codable {
         case proteinG = "protein_g"
         case carbsG = "carbs_g"
         case fatG = "fat_g"
+        case fiberG = "fiber_g"
+        case sugarG = "sugar_g"
+        case saturatedFatG = "saturated_fat_g"
+        case sodiumMg = "sodium_mg"
         case confidence
         case assumptions
         case healthkitWriteStatus = "healthkit_write_status"
@@ -127,6 +135,10 @@ private struct MealRecordRow: Codable {
         proteinG = finalValues.proteinG
         carbsG = finalValues.carbsG
         fatG = finalValues.fatG
+        fiberG = finalValues.fiberG
+        sugarG = finalValues.sugarG
+        saturatedFatG = finalValues.saturatedFatG
+        sodiumMg = finalValues.sodiumMg
         confidence = finalValues.confidence
         assumptions = finalValues.assumptions
         healthkitWriteStatus = meal.healthKitWriteStatus.databaseValue

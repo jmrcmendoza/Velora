@@ -12,8 +12,18 @@ final class EdgeCoachService: CoachServicing {
         try self.init(supabaseService: SupabaseService())
     }
 
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration {
-        let request = DailyCoachRequest(profile: profile, healthSnapshot: snapshot, healthTrends: trends)
+    func generateDailyCards(
+        profile: UserProfile,
+        snapshot: HealthSnapshot,
+        trends: HealthTrendSummary?,
+        coachMemory: CoachMemorySummary?
+    ) async throws -> CoachGeneration {
+        let request = DailyCoachRequest(
+            profile: profile,
+            healthSnapshot: snapshot,
+            healthTrends: trends,
+            coachMemory: coachMemory ?? .empty
+        )
         let response: DailyCoachResponse = try await client.functions.invoke(
             "daily-coach",
             options: FunctionInvokeOptions(body: request)
@@ -30,11 +40,18 @@ private struct DailyCoachRequest: Encodable {
     var profile: ProfilePayload
     var healthSnapshot: HealthSnapshotPayload
     var healthTrends: HealthTrendPayload?
+    var coachMemory: CoachMemoryPromptPayload
 
-    init(profile: UserProfile, healthSnapshot: HealthSnapshot, healthTrends: HealthTrendSummary?) {
+    init(
+        profile: UserProfile,
+        healthSnapshot: HealthSnapshot,
+        healthTrends: HealthTrendSummary?,
+        coachMemory: CoachMemorySummary
+    ) {
         self.profile = ProfilePayload(profile: profile)
         self.healthSnapshot = HealthSnapshotPayload(snapshot: healthSnapshot)
         self.healthTrends = healthTrends.map(HealthTrendPayload.init)
+        self.coachMemory = coachMemory.promptPayload
     }
 }
 

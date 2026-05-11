@@ -37,6 +37,10 @@ type WorkoutCoachRequest = {
       proteinG: number;
       carbsG: number;
       fatG: number;
+      fiberG: number;
+      sugarG: number;
+      saturatedFatG: number;
+      sodiumMg: number;
     };
   };
   latestCheckIn: {
@@ -57,6 +61,16 @@ type WorkoutCoachRequest = {
     recommendation: "progress" | "maintain" | "reduce";
     coachNote: string;
   };
+  coachMemory: CoachMemory;
+};
+
+type CoachMemory = {
+  summary: string;
+  nutritionPatterns: Record<string, unknown>;
+  movementPatterns: Record<string, unknown>;
+  readinessPatterns: Record<string, unknown>;
+  safetyFlags: string[];
+  memoryKey: string;
 };
 
 type WorkoutCoachResponse = {
@@ -220,6 +234,9 @@ Deno.serve(async (req: Request) => {
                 "Create one safe, today-ready workout from the user's profile, workout preferences, long-term goal, Health data, sleep, energy, soreness, available minutes, notes, and important notes.",
                 "The plan should answer: what does this user need today to keep progressing safely?",
                 "Use workoutMemory as conservative coach memory from recent logged Velora workouts. Include one short memory-aware sentence in the reason when recentCount is greater than 0.",
+                "Use coachMemory as broader progress memory across meals, movement, readiness, and safety flags so the plan fits the user's current pattern.",
+                "workoutMemory controls progression/reduction decisions. coachMemory can add context and guardrails, but must not override workoutMemory or today's check-in.",
+                "If coachMemory.safetyFlags is not empty, include a calm safety-aware sentence in the reason and bias toward conservative options.",
                 "If workoutMemory.recommendation is reduce, reduce volume or intensity and emphasize pain-safe substitutions. Do not add progression.",
                 "If workoutMemory.recommendation is maintain, keep the structure steady and prioritize clean reps.",
                 "If workoutMemory.recommendation is progress, progress only slightly: add 1 to 2 reps, about 5 seconds to holds, or a slightly harder variation after stable form.",

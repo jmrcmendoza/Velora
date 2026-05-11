@@ -85,6 +85,10 @@ struct DietCoachView: View {
             MetricRow(label: "Protein", value: "\(Int(totals.proteinG)) g")
             MetricRow(label: "Carbs", value: "\(Int(totals.carbsG)) g")
             MetricRow(label: "Fat", value: "\(Int(totals.fatG)) g")
+            MetricRow(label: "Fiber", value: "\(Int(totals.fiberG)) g")
+            MetricRow(label: "Sugar", value: "\(Int(totals.sugarG)) g")
+            MetricRow(label: "Sat. fat", value: "\(Int(totals.saturatedFatG)) g")
+            MetricRow(label: "Sodium", value: "\(Int(totals.sodiumMg)) mg")
 
             if !appState.hasSavedMealsToday {
                 Divider()

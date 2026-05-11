@@ -24,6 +24,10 @@ type MealEstimateResponse = {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG: number;
+  sugarG: number;
+  saturatedFatG: number;
+  sodiumMg: number;
   confidence: number;
   assumptions: string[];
 };
@@ -36,7 +40,20 @@ const corsHeaders = {
 const estimateSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["mealName", "servingsText", "caloriesKcal", "proteinG", "carbsG", "fatG", "confidence", "assumptions"],
+  required: [
+    "mealName",
+    "servingsText",
+    "caloriesKcal",
+    "proteinG",
+    "carbsG",
+    "fatG",
+    "fiberG",
+    "sugarG",
+    "saturatedFatG",
+    "sodiumMg",
+    "confidence",
+    "assumptions",
+  ],
   properties: {
     mealName: { type: "string", maxLength: 96 },
     servingsText: { type: "string", maxLength: 96 },
@@ -44,6 +61,10 @@ const estimateSchema = {
     proteinG: { type: "number", minimum: 0, maximum: 300 },
     carbsG: { type: "number", minimum: 0, maximum: 700 },
     fatG: { type: "number", minimum: 0, maximum: 300 },
+    fiberG: { type: "number", minimum: 0, maximum: 120 },
+    sugarG: { type: "number", minimum: 0, maximum: 300 },
+    saturatedFatG: { type: "number", minimum: 0, maximum: 150 },
+    sodiumMg: { type: "number", minimum: 0, maximum: 10000 },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     assumptions: {
       type: "array",
@@ -101,6 +122,7 @@ Deno.serve(async (req: Request) => {
                 "You are Velora's nutrition estimation assistant.",
                 "Estimate nutrition from a meal image and the user's meal details.",
                 "Return only plausible estimates, not medical advice.",
+                "Include fiber, sugar, saturated fat, and sodium because the diet coach uses these for hunger and food quality context.",
                 "Use the user's dietary preferences only to interpret likely ingredients.",
                 "If portions are unclear, make conservative assumptions and list them.",
               ].join("\n"),

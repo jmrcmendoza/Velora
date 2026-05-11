@@ -27,6 +27,37 @@ final class AIContextSyncService: AIContextSyncing {
     }
 }
 
+final class CoachMemorySyncService: CoachMemorySyncing {
+    private let client: SupabaseClient
+
+    init(supabaseService: SupabaseService) {
+        client = supabaseService.client
+    }
+
+    convenience init() throws {
+        try self.init(supabaseService: SupabaseService())
+    }
+
+    func fetchMemory(for userId: UUID) async throws -> CoachMemorySummary? {
+        let rows: [CoachMemoryRow] = try await client
+            .from("coach_memory")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        return rows.first?.summary
+    }
+
+    func upsertMemory(_ memory: CoachMemorySummary, for userId: UUID) async throws {
+        try await client
+            .from("coach_memory")
+            .upsert(CoachMemoryRow(userId: userId, summary: memory), onConflict: "user_id")
+            .execute()
+    }
+}
+
 private extension AIContextSyncService {
     static func makeProfileSummary(from profile: UserProfile) -> String {
         var parts = [
@@ -139,5 +170,46 @@ private struct MealAIContextStateRow: Encodable {
             "source": "meal_records",
             "updated_at": ISO8601DateFormatter().string(from: .now)
         ]
+    }
+}
+
+private struct CoachMemoryRow: Codable {
+    var userId: UUID
+    var summaryText: String
+    var nutritionPatterns: NutritionMemoryPatterns
+    var movementPatterns: MovementMemoryPatterns
+    var readinessPatterns: ReadinessMemoryPatterns
+    var safetyFlags: [String]
+    var memoryKey: String
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case summaryText = "summary"
+        case nutritionPatterns = "nutrition_patterns"
+        case movementPatterns = "movement_patterns"
+        case readinessPatterns = "readiness_patterns"
+        case safetyFlags = "safety_flags"
+        case memoryKey = "memory_key"
+    }
+
+    init(userId: UUID, summary: CoachMemorySummary) {
+        self.userId = userId
+        summaryText = summary.summary
+        nutritionPatterns = summary.nutritionPatterns
+        movementPatterns = summary.movementPatterns
+        readinessPatterns = summary.readinessPatterns
+        safetyFlags = summary.safetyFlags
+        memoryKey = summary.memoryKey
+    }
+
+    var summary: CoachMemorySummary {
+        CoachMemorySummary(
+            summary: summaryText,
+            nutritionPatterns: nutritionPatterns,
+            movementPatterns: movementPatterns,
+            readinessPatterns: readinessPatterns,
+            safetyFlags: safetyFlags,
+            memoryKey: memoryKey
+        )
     }
 }

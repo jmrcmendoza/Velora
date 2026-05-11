@@ -8,8 +8,71 @@ struct MealEstimateResult: Codable, Equatable {
     var proteinG: Double
     var carbsG: Double
     var fatG: Double
+    var fiberG: Double
+    var sugarG: Double
+    var saturatedFatG: Double
+    var sodiumMg: Double
     var confidence: Double
     var assumptions: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case mealName
+        case servingsText
+        case caloriesKcal
+        case proteinG
+        case carbsG
+        case fatG
+        case fiberG
+        case sugarG
+        case saturatedFatG
+        case sodiumMg
+        case confidence
+        case assumptions
+    }
+
+    init(
+        mealName: String,
+        servingsText: String,
+        caloriesKcal: Double,
+        proteinG: Double,
+        carbsG: Double,
+        fatG: Double,
+        fiberG: Double = 0,
+        sugarG: Double = 0,
+        saturatedFatG: Double = 0,
+        sodiumMg: Double = 0,
+        confidence: Double,
+        assumptions: [String]
+    ) {
+        self.mealName = mealName
+        self.servingsText = servingsText
+        self.caloriesKcal = caloriesKcal
+        self.proteinG = proteinG
+        self.carbsG = carbsG
+        self.fatG = fatG
+        self.fiberG = fiberG
+        self.sugarG = sugarG
+        self.saturatedFatG = saturatedFatG
+        self.sodiumMg = sodiumMg
+        self.confidence = confidence
+        self.assumptions = assumptions
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mealName = try container.decode(String.self, forKey: .mealName)
+        servingsText = try container.decode(String.self, forKey: .servingsText)
+        caloriesKcal = try container.decode(Double.self, forKey: .caloriesKcal)
+        proteinG = try container.decode(Double.self, forKey: .proteinG)
+        carbsG = try container.decode(Double.self, forKey: .carbsG)
+        fatG = try container.decode(Double.self, forKey: .fatG)
+        fiberG = try container.decodeIfPresent(Double.self, forKey: .fiberG) ?? 0
+        sugarG = try container.decodeIfPresent(Double.self, forKey: .sugarG) ?? 0
+        saturatedFatG = try container.decodeIfPresent(Double.self, forKey: .saturatedFatG) ?? 0
+        sodiumMg = try container.decodeIfPresent(Double.self, forKey: .sodiumMg) ?? 0
+        confidence = try container.decode(Double.self, forKey: .confidence)
+        assumptions = try container.decode([String].self, forKey: .assumptions)
+    }
 }
 
 struct MealRecord: Identifiable, Codable, Equatable {
@@ -47,7 +110,11 @@ extension Collection where Element == MealRecord {
                 caloriesKcal: totals.caloriesKcal + values.caloriesKcal,
                 proteinG: totals.proteinG + values.proteinG,
                 carbsG: totals.carbsG + values.carbsG,
-                fatG: totals.fatG + values.fatG
+                fatG: totals.fatG + values.fatG,
+                fiberG: totals.fiberG + values.fiberG,
+                sugarG: totals.sugarG + values.sugarG,
+                saturatedFatG: totals.saturatedFatG + values.saturatedFatG,
+                sodiumMg: totals.sodiumMg + values.sodiumMg
             )
         }
     }
@@ -69,7 +136,7 @@ struct MealAIContext: Codable, Equatable {
 
     private static func makeSummary(from meals: [MealRecord], totals: DietaryTotals) -> String {
         guard !meals.isEmpty else {
-            return "No meals saved for today yet. Meal totals are 0 kcal, 0g protein, 0g carbs, and 0g fat."
+            return "No meals saved for today yet. Meal totals are 0 kcal, 0g protein, 0g carbs, 0g fat, 0g fiber, 0g sugar, 0g saturated fat, and 0mg sodium."
         }
 
         let mealWord = meals.count == 1 ? "meal" : "meals"
@@ -80,7 +147,7 @@ struct MealAIContext: Codable, Equatable {
             .joined(separator: "; ")
 
         var parts = [
-            "Today: \(meals.count) saved \(mealWord), \(format(totals.caloriesKcal)) kcal, \(format(totals.proteinG))g protein, \(format(totals.carbsG))g carbs, \(format(totals.fatG))g fat."
+            "Today: \(meals.count) saved \(mealWord), \(format(totals.caloriesKcal)) kcal, \(format(totals.proteinG))g protein, \(format(totals.carbsG))g carbs, \(format(totals.fatG))g fat, \(format(totals.fiberG))g fiber, \(format(totals.sugarG))g sugar, \(format(totals.saturatedFatG))g saturated fat, \(format(totals.sodiumMg))mg sodium."
         ]
 
         if !latestNames.isEmpty {
@@ -107,6 +174,10 @@ struct MealAIContext: Codable, Equatable {
                 keyFormat(values.proteinG),
                 keyFormat(values.carbsG),
                 keyFormat(values.fatG),
+                keyFormat(values.fiberG),
+                keyFormat(values.sugarG),
+                keyFormat(values.saturatedFatG),
+                keyFormat(values.sodiumMg),
                 keyFormat(values.confidence),
                 values.assumptions.joined(separator: "|")
             ].joined(separator: "\u{1F}")

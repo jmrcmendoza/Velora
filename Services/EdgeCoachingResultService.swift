@@ -19,14 +19,16 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         meals: [MealRecord],
-        latestCheckIn: CheckIn?
+        latestCheckIn: CheckIn?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> DietCoachResult {
         let mealContext = MealAIContext(meals: meals)
         let request = DietCoachRequest(
             profile: ProfilePayload(profile: profile),
             healthSnapshot: HealthSnapshotPayload(snapshot: healthSnapshot),
             mealContext: MealContextPayload(context: mealContext),
-            latestCheckIn: latestCheckIn
+            latestCheckIn: latestCheckIn,
+            coachMemory: (coachMemory ?? .empty).promptPayload
         )
 
         let response: DietCoachResponse = try await client.functions.invoke(
@@ -50,13 +52,15 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         latestCheckIn: CheckIn,
-        workoutMemory: WorkoutMemorySummary?
+        workoutMemory: WorkoutMemorySummary?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> WorkoutCoachResult {
         let request = WorkoutCoachRequest(
             profile: ProfilePayload(profile: profile),
             healthSnapshot: HealthSnapshotPayload(snapshot: healthSnapshot),
             latestCheckIn: latestCheckIn,
-            workoutMemory: WorkoutMemoryPayload(workoutMemory ?? .empty)
+            workoutMemory: WorkoutMemoryPayload(workoutMemory ?? .empty),
+            coachMemory: (coachMemory ?? .empty).promptPayload
         )
 
         let response: WorkoutCoachResponse = try await client.functions.invoke(
@@ -71,6 +75,7 @@ final class EdgeCoachingResultService: CoachingResultGenerating {
             checkInId: latestCheckIn.id,
             plan: response.plan,
             model: response.model,
+            contextKey: nil,
             createdAt: .now
         )
     }
@@ -81,6 +86,7 @@ private struct DietCoachRequest: Encodable {
     var healthSnapshot: HealthSnapshotPayload
     var mealContext: MealContextPayload
     var latestCheckIn: CheckIn?
+    var coachMemory: CoachMemoryPromptPayload
 }
 
 private struct WorkoutCoachRequest: Encodable {
@@ -88,6 +94,7 @@ private struct WorkoutCoachRequest: Encodable {
     var healthSnapshot: HealthSnapshotPayload
     var latestCheckIn: CheckIn
     var workoutMemory: WorkoutMemoryPayload
+    var coachMemory: CoachMemoryPromptPayload
 }
 
 private struct DietCoachResponse: Decodable {

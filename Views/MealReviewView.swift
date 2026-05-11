@@ -70,6 +70,10 @@ struct MealReviewView: View {
     @State private var reviewedProtein = ""
     @State private var reviewedCarbs = ""
     @State private var reviewedFat = ""
+    @State private var reviewedFiber = ""
+    @State private var reviewedSugar = ""
+    @State private var reviewedSaturatedFat = ""
+    @State private var reviewedSodium = ""
     @State private var shouldWriteToAppleHealth = true
     @State private var errorMessage: String?
     @State private var isSaving = false
@@ -186,6 +190,10 @@ struct MealReviewView: View {
                     nutritionField("Protein", text: $reviewedProtein, suffix: "g")
                     nutritionField("Carbs", text: $reviewedCarbs, suffix: "g")
                     nutritionField("Fat", text: $reviewedFat, suffix: "g")
+                    nutritionField("Fiber", text: $reviewedFiber, suffix: "g")
+                    nutritionField("Sugar", text: $reviewedSugar, suffix: "g")
+                    nutritionField("Sat. fat", text: $reviewedSaturatedFat, suffix: "g")
+                    nutritionField("Sodium", text: $reviewedSodium, suffix: "mg")
                 }
 
                 if !estimate.assumptions.isEmpty {
@@ -222,7 +230,7 @@ struct MealReviewView: View {
                     Text("Save nutrition to Apple Health")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(BrandColors.charcoal)
-                    Text("Calories, protein, carbs, and fat")
+                    Text("Calories, macros, fiber, sugar, saturated fat, and sodium")
                         .font(.caption)
                         .foregroundStyle(BrandColors.charcoal.opacity(0.62))
                 }
@@ -233,7 +241,7 @@ struct MealReviewView: View {
 
     private var healthWritebackSubtitle: String {
         if appState.userSettings?.writebackConfirmationRequired == false {
-            return "Reviewed calories, protein, carbs, and fat will save automatically when Apple Health allows writes."
+            return "Reviewed calories, macros, fiber, sugar, saturated fat, and sodium will save automatically when Apple Health allows writes."
         }
 
         return "Automatic Apple Health saving is off in Settings, but you can turn it on for this meal."
@@ -300,12 +308,16 @@ struct MealReviewView: View {
             let calories = Double(reviewedCalories),
             let protein = Double(reviewedProtein),
             let carbs = Double(reviewedCarbs),
-            let fat = Double(reviewedFat)
+            let fat = Double(reviewedFat),
+            let fiber = Double(reviewedFiber),
+            let sugar = Double(reviewedSugar),
+            let saturatedFat = Double(reviewedSaturatedFat),
+            let sodium = Double(reviewedSodium)
         else {
             return nil
         }
 
-        guard calories >= 0, protein >= 0, carbs >= 0, fat >= 0 else {
+        guard calories >= 0, protein >= 0, carbs >= 0, fat >= 0, fiber >= 0, sugar >= 0, saturatedFat >= 0, sodium >= 0 else {
             return nil
         }
 
@@ -318,6 +330,10 @@ struct MealReviewView: View {
             proteinG: protein,
             carbsG: carbs,
             fatG: fat,
+            fiberG: fiber,
+            sugarG: sugar,
+            saturatedFatG: saturatedFat,
+            sodiumMg: sodium,
             confidence: estimate?.confidence ?? 0,
             assumptions: estimate?.assumptions ?? []
         )
@@ -330,6 +346,10 @@ struct MealReviewView: View {
         reviewedProtein = formattedNumber(estimate.proteinG)
         reviewedCarbs = formattedNumber(estimate.carbsG)
         reviewedFat = formattedNumber(estimate.fatG)
+        reviewedFiber = formattedNumber(estimate.fiberG)
+        reviewedSugar = formattedNumber(estimate.sugarG)
+        reviewedSaturatedFat = formattedNumber(estimate.saturatedFatG)
+        reviewedSodium = formattedNumber(estimate.sodiumMg)
     }
 
     private func formattedNumber(_ value: Double) -> String {

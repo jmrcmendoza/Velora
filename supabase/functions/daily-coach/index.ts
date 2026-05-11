@@ -37,6 +37,10 @@ type DailyCoachRequest = {
       proteinG: number;
       carbsG: number;
       fatG: number;
+      fiberG: number;
+      sugarG: number;
+      saturatedFatG: number;
+      sodiumMg: number;
     };
   };
   healthTrends?: {
@@ -45,6 +49,16 @@ type DailyCoachRequest = {
     exercise: Array<{ date: string; value: number }>;
     sleep: Array<{ date: string; value: number }>;
   } | null;
+  coachMemory: CoachMemory;
+};
+
+type CoachMemory = {
+  summary: string;
+  nutritionPatterns: Record<string, unknown>;
+  movementPatterns: Record<string, unknown>;
+  readinessPatterns: Record<string, unknown>;
+  safetyFlags: string[];
+  memoryKey: string;
 };
 
 type DailyCoachResponse = {
@@ -135,6 +149,9 @@ Deno.serve(async (req: Request) => {
                 "You are Velora, a calm personal wellness coach.",
                 "Create practical daily wellness coaching cards from user profile and health data.",
                 "Use the 7-day trend window when present to explain why the guidance fits today.",
+                "Use coachMemory as compact progress memory so cards feel continuous across meals, workouts, readiness, and recent safety flags.",
+                "Coach memory should personalize what matters, but today's Health data and safety constraints are always more important.",
+                "If coachMemory.safetyFlags is not empty, include one calm recovery-aware guardrail in the most relevant card.",
                 "Do not diagnose, treat, or make medical claims.",
                 "Keep guidance supportive, specific, and easy to follow today.",
               ].join("\n"),

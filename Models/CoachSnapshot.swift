@@ -7,6 +7,7 @@ struct CoachSnapshot: Identifiable, Codable, Equatable {
     var healthSnapshot: HealthSnapshot
     var cards: [CoachCard]
     var model: String
+    var coachMemoryKey: String?
     var createdAt: Date
 }
 

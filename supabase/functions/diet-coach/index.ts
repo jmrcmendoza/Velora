@@ -29,6 +29,10 @@ type DietCoachRequest = {
       proteinG: number;
       carbsG: number;
       fatG: number;
+      fiberG: number;
+      sugarG: number;
+      saturatedFatG: number;
+      sodiumMg: number;
     };
   };
   mealContext: {
@@ -38,6 +42,10 @@ type DietCoachRequest = {
       proteinG: number;
       carbsG: number;
       fatG: number;
+      fiberG: number;
+      sugarG: number;
+      saturatedFatG: number;
+      sodiumMg: number;
     };
     mealCount: number;
     contextKey: string;
@@ -49,6 +57,16 @@ type DietCoachRequest = {
     preferredIntensity: string;
     notes: string;
   } | null;
+  coachMemory: CoachMemory;
+};
+
+type CoachMemory = {
+  summary: string;
+  nutritionPatterns: Record<string, unknown>;
+  movementPatterns: Record<string, unknown>;
+  readinessPatterns: Record<string, unknown>;
+  safetyFlags: string[];
+  memoryKey: string;
 };
 
 type DietCoachResponse = {
@@ -138,6 +156,10 @@ Deno.serve(async (req: Request) => {
                 "You are Velora's diet coach for a private friends-and-family wellness app.",
                 "Create practical, calm nutrition guidance for today using the user's profile, compact saved-meal context, Health data, and important notes.",
                 "Treat mealContext.summary and mealContext.totals as the source of truth for meals; do not ask for per-meal details unless they are missing.",
+                "Use coachMemory as compact progress memory so diet guidance feels continuous instead of random.",
+                "Use nutritionPatterns for meal consistency and protein/energy patterns, movementPatterns for fueling context, and readinessPatterns for hunger, stress, sleep, and available capacity.",
+                "Coach memory should personalize priorities, but today's saved meals, Health data, dietary restrictions, and safety constraints are always more important.",
+                "If coachMemory.safetyFlags is not empty, keep suggestions conservative and recovery-aware.",
                 "Do not diagnose, treat, prescribe, or make medical claims.",
                 "Respect dietary preferences and restrictions. Keep suggestions realistic and nonjudgmental.",
                 "Use SF Symbol names for systemImage, such as camera.fill, leaf.fill, fork.knife, drop.fill, or checkmark.seal.fill.",

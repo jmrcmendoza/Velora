@@ -24,9 +24,14 @@ protocol AIContextSyncing {
     func updateRecentMealSummary(_ summary: String, for userId: UUID) async throws
 }
 
+protocol CoachMemorySyncing {
+    func fetchMemory(for userId: UUID) async throws -> CoachMemorySummary?
+    func upsertMemory(_ memory: CoachMemorySummary, for userId: UUID) async throws
+}
+
 protocol CoachSnapshotSyncing {
     func fetchSnapshot(for userId: UUID, on date: Date) async throws -> CoachSnapshot?
-    func saveSnapshot(_ snapshot: CoachSnapshot) async throws
+    func saveSnapshot(_ snapshot: CoachSnapshot, coachMemory: CoachMemorySummary?) async throws
 }
 
 protocol MealRecordSyncing {
@@ -71,7 +76,12 @@ protocol HealthServicing {
 }
 
 protocol CoachServicing {
-    func generateDailyCards(profile: UserProfile, snapshot: HealthSnapshot, trends: HealthTrendSummary?) async throws -> CoachGeneration
+    func generateDailyCards(
+        profile: UserProfile,
+        snapshot: HealthSnapshot,
+        trends: HealthTrendSummary?,
+        coachMemory: CoachMemorySummary?
+    ) async throws -> CoachGeneration
 }
 
 protocol MealEstimating {
@@ -84,7 +94,8 @@ protocol CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         meals: [MealRecord],
-        latestCheckIn: CheckIn?
+        latestCheckIn: CheckIn?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> DietCoachResult
 
     func generateWorkoutResult(
@@ -92,6 +103,7 @@ protocol CoachingResultGenerating {
         profile: UserProfile,
         healthSnapshot: HealthSnapshot,
         latestCheckIn: CheckIn,
-        workoutMemory: WorkoutMemorySummary?
+        workoutMemory: WorkoutMemorySummary?,
+        coachMemory: CoachMemorySummary?
     ) async throws -> WorkoutCoachResult
 }

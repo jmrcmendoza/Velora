@@ -151,6 +151,7 @@ private struct WorkoutCoachResultRow: Codable {
     var checkInId: UUID?
     var result: WorkoutCoachResultPayload
     var model: String
+    var contextKey: String?
     var createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -160,6 +161,7 @@ private struct WorkoutCoachResultRow: Codable {
         case checkInId = "check_in_id"
         case result
         case model
+        case contextKey = "context_key"
         case createdAt = "created_at"
     }
 
@@ -171,6 +173,7 @@ private struct WorkoutCoachResultRow: Codable {
             checkInId: checkInId,
             plan: result.plan,
             model: model,
+            contextKey: contextKey,
             createdAt: createdAt ?? .now
         )
     }

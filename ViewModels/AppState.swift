@@ -24,6 +24,7 @@ final class AppState: ObservableObject {
     @Published var workoutLog: WorkoutLog?
     @Published var workoutLogStatus = "Workout log ready"
     @Published var workoutMemorySummary = WorkoutMemorySummary.empty
+    @Published var coachMemorySummary = CoachMemorySummary.empty
 
     private let healthService: HealthServicing
     private let coachServiceFactory: () throws -> CoachServicing
@@ -38,6 +39,7 @@ final class AppState: ObservableObject {
     private let checkInSyncFactory: () throws -> CheckInSyncing
     private let coachingResultFactory: () throws -> CoachingResultGenerating
     private let workoutLogSyncFactory: () throws -> WorkoutLogSyncing
+    private let coachMemorySyncFactory: () throws -> CoachMemorySyncing
 
     init(
         healthService: HealthServicing = HealthKitService(),
@@ -52,7 +54,8 @@ final class AppState: ObservableObject {
         importantNotesSyncFactory: @escaping () throws -> ImportantNotesSyncing = { try ImportantNotesSyncService() },
         checkInSyncFactory: @escaping () throws -> CheckInSyncing = { try CheckInSyncService() },
         coachingResultFactory: @escaping () throws -> CoachingResultGenerating = { try CoachingResultService() },
-        workoutLogSyncFactory: @escaping () throws -> WorkoutLogSyncing = { try WorkoutLogSyncService() }
+        workoutLogSyncFactory: @escaping () throws -> WorkoutLogSyncing = { try WorkoutLogSyncService() },
+        coachMemorySyncFactory: @escaping () throws -> CoachMemorySyncing = { try CoachMemorySyncService() }
     ) {
         self.healthService = healthService
         self.coachServiceFactory = coachServiceFactory
@@ -67,6 +70,7 @@ final class AppState: ObservableObject {
         self.checkInSyncFactory = checkInSyncFactory
         self.coachingResultFactory = coachingResultFactory
         self.workoutLogSyncFactory = workoutLogSyncFactory
+        self.coachMemorySyncFactory = coachMemorySyncFactory
     }
 
     func restoreSessionIfAvailable() async {
@@ -207,6 +211,7 @@ final class AppState: ObservableObject {
             let meals = try await mealRecordSync.fetchMeals(for: authenticatedUser.id, on: .now)
             mealRecords = await hydrateMealPhotos(meals)
             await syncMealAIContextIfNeeded()
+            await refreshCoachMemory()
             mealSyncStatus = mealRecords.isEmpty ? "No meals saved yet" : "Meals updated"
         } catch {
             mealSyncStatus = error.localizedDescription
@@ -228,6 +233,7 @@ final class AppState: ObservableObject {
         try await mealRecordSync.saveMeal(meal, for: authenticatedUser.id)
         mealRecords.insert(meal, at: 0)
         await syncMealAIContextIfNeeded()
+        await refreshCoachMemory()
         mealSyncStatus = "Meal saved"
     }
 
@@ -293,13 +299,34 @@ final class AppState: ObservableObject {
 
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-            let fileURL = directory.appendingPathComponent("\(mealId.uuidString).jpg")
+            let fileURL = localMealPhotoURL(in: directory, mealId: mealId)
             try imageData.write(to: fileURL, options: [.atomic])
             return fileURL.path
         } catch {
             mealSyncStatus = "Meal photo could not be saved locally"
             return nil
         }
+    }
+
+    private func existingLocalMealPhotoPath(mealId: UUID) -> String? {
+        guard
+            let directory = try? FileManager.default.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: false
+            )
+            .appendingPathComponent("MealPhotos", isDirectory: true)
+        else {
+            return nil
+        }
+
+        let fileURL = localMealPhotoURL(in: directory, mealId: mealId)
+        return FileManager.default.fileExists(atPath: fileURL.path) ? fileURL.path : nil
+    }
+
+    private func localMealPhotoURL(in directory: URL, mealId: UUID) -> URL {
+        directory.appendingPathComponent("\(mealId.uuidString).jpg")
     }
 
     private func mealEstimate(for imageData: Data, details: String) async throws -> MealEstimateResult {
@@ -316,6 +343,10 @@ final class AppState: ObservableObject {
             proteinG: 0,
             carbsG: 0,
             fatG: 0,
+            fiberG: 0,
+            sugarG: 0,
+            saturatedFatG: 0,
+            sodiumMg: 0,
             confidence: 0,
             assumptions: ["AI meal estimates are off for testing."]
         )
@@ -327,12 +358,20 @@ final class AppState: ObservableObject {
     }
 
     private func hydrateMealPhotos(_ meals: [MealRecord]) async -> [MealRecord] {
-        guard let storage = try? mealPhotoStorageFactory() else {
-            return meals
+        var hydrated = meals.map { meal in
+            var meal = meal
+            if meal.localPhotoPath == nil {
+                meal.localPhotoPath = existingLocalMealPhotoPath(mealId: meal.id)
+            }
+            return meal
         }
 
-        var hydrated: [MealRecord] = []
-        for var meal in meals {
+        guard let storage = try? mealPhotoStorageFactory() else {
+            return hydrated
+        }
+
+        for index in hydrated.indices {
+            var meal = hydrated[index]
             if shouldHydrateMealPhoto(meal), let storagePath = meal.photoStoragePath {
                 do {
                     let data = try await storage.downloadMealPhoto(storagePath: storagePath)
@@ -341,7 +380,7 @@ final class AppState: ObservableObject {
                     mealSyncStatus = "Meal photos will finish syncing later"
                 }
             }
-            hydrated.append(meal)
+            hydrated[index] = meal
         }
         return hydrated
     }
@@ -392,6 +431,7 @@ final class AppState: ObservableObject {
             checkInSyncStatus = "Loading workout context"
             let checkInSync = try checkInSyncFactory()
             latestCheckIn = try await checkInSync.fetchLatestCheckIn(for: authenticatedUser.id)
+            await refreshCoachMemory()
             checkInSyncStatus = latestCheckIn == nil ? "No workout context yet" : "Workout context updated"
         } catch {
             checkInSyncStatus = error.localizedDescription
@@ -407,6 +447,7 @@ final class AppState: ObservableObject {
         workoutLog = nil
         workoutCoachResultStatus = "Workout ready"
         workoutLogStatus = "Workout log ready"
+        await refreshCoachMemory()
     }
 
     func refreshDietCoachResult() async {
@@ -416,13 +457,15 @@ final class AppState: ObservableObject {
 
         do {
             dietCoachResultStatus = "Loading Diet Coach"
+            await refreshCoachMemory()
             let service = try coachingResultFactory()
             dietCoachResult = try await service.generateDietResult(
                 userId: authenticatedUser.id,
                 profile: profile,
                 healthSnapshot: healthSnapshot,
                 meals: mealRecords,
-                latestCheckIn: latestCheckIn
+                latestCheckIn: latestCheckIn,
+                coachMemory: coachMemorySummary
             )
             dietCoachResultStatus = dietCoachResult?.model == "local-rules-v1" ? "Local guidance ready" : "AI guidance ready"
         } catch {
@@ -439,12 +482,14 @@ final class AppState: ObservableObject {
             workoutCoachResultStatus = "Loading workout"
             let service = try coachingResultFactory()
             let memory = await fetchWorkoutMemorySummary(for: authenticatedUser.id)
+            await refreshCoachMemory(workoutMemory: memory)
             workoutCoachResult = try await service.generateWorkoutResult(
                 userId: authenticatedUser.id,
                 profile: profile,
                 healthSnapshot: healthSnapshot,
                 latestCheckIn: latestCheckIn,
-                workoutMemory: memory
+                workoutMemory: memory,
+                coachMemory: coachMemorySummary
             )
             workoutCoachResultStatus = workoutCoachResult?.model == "local-rules-v1" ? "Local workout ready" : "AI workout ready"
             await refreshWorkoutLog()
@@ -475,7 +520,35 @@ final class AppState: ObservableObject {
         try await sync.saveWorkoutLog(log)
         workoutLog = log
         workoutMemorySummary = await fetchWorkoutMemorySummary(for: log.userId)
+        await refreshCoachMemory(workoutMemory: workoutMemorySummary)
         workoutLogStatus = "Workout log saved"
+    }
+
+    func refreshCoachMemory(workoutMemory: WorkoutMemorySummary? = nil) async {
+        guard let authenticatedUser else {
+            coachMemorySummary = .empty
+            return
+        }
+
+        let effectiveWorkoutMemory = workoutMemory ?? workoutMemorySummary
+        let memory = CoachMemorySummary.make(
+            meals: mealRecords,
+            healthSnapshot: healthSnapshot,
+            healthTrends: healthTrends,
+            latestCheckIn: latestCheckIn,
+            workoutMemory: effectiveWorkoutMemory
+        )
+        coachMemorySummary = memory
+
+        guard userSettings?.syncEnabled != false else {
+            return
+        }
+
+        do {
+            try await coachMemorySyncFactory().upsertMemory(memory, for: authenticatedUser.id)
+        } catch {
+            coachSyncStatus = "Coach memory will finish syncing later"
+        }
     }
 
     private func fetchWorkoutMemorySummary(for userId: UUID) async -> WorkoutMemorySummary {
@@ -506,10 +579,12 @@ final class AppState: ObservableObject {
             coachSyncStatus = "Loading daily coaching"
             let coachService = try coachServiceFactory()
             let trendContext = try? await healthService.fetchRecentTrends(days: 7)
+            await refreshCoachMemory()
             let generation = try await coachService.generateDailyCards(
                 profile: profile,
                 snapshot: healthSnapshot,
-                trends: trendContext
+                trends: trendContext,
+                coachMemory: coachMemorySummary
             )
             coachCards = generation.cards
             coachSyncStatus = "Daily coaching updated"
@@ -537,6 +612,7 @@ final class AppState: ObservableObject {
         workoutCoachResult = nil
         workoutLog = nil
         workoutMemorySummary = .empty
+        coachMemorySummary = .empty
         workoutLogStatus = "Workout log ready"
         coachCards = CoachCard.placeholderCards
         healthSnapshot = .placeholder

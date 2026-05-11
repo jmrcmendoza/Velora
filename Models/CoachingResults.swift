@@ -48,6 +48,7 @@ struct WorkoutCoachResult: Identifiable, Codable, Equatable {
     var checkInId: UUID?
     var plan: WorkoutPlan
     var model: String
+    var contextKey: String?
     var createdAt: Date
 }
 

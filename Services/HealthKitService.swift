@@ -76,6 +76,10 @@ final class HealthKitService: HealthServicing {
         async let protein = cumulativeQuantity(.dietaryProtein, unit: .gram(), start: startOfDay, end: now)
         async let carbs = cumulativeQuantity(.dietaryCarbohydrates, unit: .gram(), start: startOfDay, end: now)
         async let fat = cumulativeQuantity(.dietaryFatTotal, unit: .gram(), start: startOfDay, end: now)
+        async let fiber = cumulativeQuantity(.dietaryFiber, unit: .gram(), start: startOfDay, end: now)
+        async let sugar = cumulativeQuantity(.dietarySugar, unit: .gram(), start: startOfDay, end: now)
+        async let saturatedFat = cumulativeQuantity(.dietaryFatSaturated, unit: .gram(), start: startOfDay, end: now)
+        async let sodium = cumulativeQuantity(.dietarySodium, unit: .gramUnit(with: .milli), start: startOfDay, end: now)
         async let bodyMass = latestQuantity(.bodyMass, unit: .gramUnit(with: .kilo))
         async let sleep = sleepHours(start: sleepStart, end: now)
         async let workouts = workouts(start: startOfDay, end: now)
@@ -87,6 +91,10 @@ final class HealthKitService: HealthServicing {
         let proteinG = (try? await protein) ?? 0
         let carbsG = (try? await carbs) ?? 0
         let fatG = (try? await fat) ?? 0
+        let fiberG = (try? await fiber) ?? 0
+        let sugarG = (try? await sugar) ?? 0
+        let saturatedFatG = (try? await saturatedFat) ?? 0
+        let sodiumMg = (try? await sodium) ?? 0
         let bodyMassKg = try? await bodyMass
         let sleepHours = try? await sleep
         let workoutSummaries = (try? await workouts) ?? []
@@ -103,7 +111,11 @@ final class HealthKitService: HealthServicing {
                 caloriesKcal: caloriesKcal,
                 proteinG: proteinG,
                 carbsG: carbsG,
-                fatG: fatG
+                fatG: fatG,
+                fiberG: fiberG,
+                sugarG: sugarG,
+                saturatedFatG: saturatedFatG,
+                sodiumMg: sodiumMg
             )
         )
     }
@@ -246,7 +258,11 @@ final class HealthKitService: HealthServicing {
             nutritionSample(.dietaryEnergyConsumed, value: values.caloriesKcal, unit: .kilocalorie(), date: date),
             nutritionSample(.dietaryProtein, value: values.proteinG, unit: .gram(), date: date),
             nutritionSample(.dietaryCarbohydrates, value: values.carbsG, unit: .gram(), date: date),
-            nutritionSample(.dietaryFatTotal, value: values.fatG, unit: .gram(), date: date)
+            nutritionSample(.dietaryFatTotal, value: values.fatG, unit: .gram(), date: date),
+            nutritionSample(.dietaryFiber, value: values.fiberG, unit: .gram(), date: date),
+            nutritionSample(.dietarySugar, value: values.sugarG, unit: .gram(), date: date),
+            nutritionSample(.dietaryFatSaturated, value: values.saturatedFatG, unit: .gram(), date: date),
+            nutritionSample(.dietarySodium, value: values.sodiumMg, unit: .gramUnit(with: .milli), date: date)
         ].compactMap { $0 }
     }
 
@@ -522,6 +538,10 @@ private enum HealthQuantityIdentifier: CaseIterable {
     case dietaryProtein
     case dietaryCarbohydrates
     case dietaryFatTotal
+    case dietaryFiber
+    case dietarySugar
+    case dietaryFatSaturated
+    case dietarySodium
     case bodyMass
 
     var rawValue: HKQuantityTypeIdentifier {
@@ -540,6 +560,14 @@ private enum HealthQuantityIdentifier: CaseIterable {
             .dietaryCarbohydrates
         case .dietaryFatTotal:
             .dietaryFatTotal
+        case .dietaryFiber:
+            .dietaryFiber
+        case .dietarySugar:
+            .dietarySugar
+        case .dietaryFatSaturated:
+            .dietaryFatSaturated
+        case .dietarySodium:
+            .dietarySodium
         case .bodyMass:
             .bodyMass
         }
@@ -561,6 +589,14 @@ private enum HealthQuantityIdentifier: CaseIterable {
             "Carbohydrates"
         case .dietaryFatTotal:
             "Fat"
+        case .dietaryFiber:
+            "Fiber"
+        case .dietarySugar:
+            "Sugar"
+        case .dietaryFatSaturated:
+            "Saturated Fat"
+        case .dietarySodium:
+            "Sodium"
         case .bodyMass:
             "Body Mass"
         }
@@ -572,6 +608,10 @@ private enum NutritionWriteIdentifier: CaseIterable {
     case dietaryProtein
     case dietaryCarbohydrates
     case dietaryFatTotal
+    case dietaryFiber
+    case dietarySugar
+    case dietaryFatSaturated
+    case dietarySodium
 
     var rawValue: HKQuantityTypeIdentifier {
         switch self {
@@ -583,6 +623,14 @@ private enum NutritionWriteIdentifier: CaseIterable {
             .dietaryCarbohydrates
         case .dietaryFatTotal:
             .dietaryFatTotal
+        case .dietaryFiber:
+            .dietaryFiber
+        case .dietarySugar:
+            .dietarySugar
+        case .dietaryFatSaturated:
+            .dietaryFatSaturated
+        case .dietarySodium:
+            .dietarySodium
         }
     }
 
@@ -596,6 +644,14 @@ private enum NutritionWriteIdentifier: CaseIterable {
             "Carbohydrates"
         case .dietaryFatTotal:
             "Fat"
+        case .dietaryFiber:
+            "Fiber"
+        case .dietarySugar:
+            "Sugar"
+        case .dietaryFatSaturated:
+            "Saturated Fat"
+        case .dietarySodium:
+            "Sodium"
         }
     }
 }
