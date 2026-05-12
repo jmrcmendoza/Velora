@@ -33,6 +33,7 @@ final class HealthKitService: HealthServicing {
     private enum AuthorizationMemoryKey {
         static let didRequestRead = "velora.healthkit.didRequestReadAuthorization"
         static let didRequestNutritionWrite = "velora.healthkit.didRequestNutritionWriteAuthorization"
+        static let requestedNutritionWriteSignature = "velora.healthkit.requestedNutritionWriteSignature"
     }
 
     init(calendar: Calendar = .current, authorizationMemory: UserDefaults = .standard) {
@@ -157,30 +158,51 @@ final class HealthKitService: HealthServicing {
         }
 
         let shareTypes = try nutritionShareTypes()
+        try await requestNutritionWriteAuthorizationIfNeeded(for: shareTypes)
 
-        if shareTypes.allSatisfy({ healthStore.authorizationStatus(for: $0) == .sharingAuthorized }) {
-            return try await saveNutritionSamples(for: values, at: date)
-        }
-
-        let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
-        let didRequestNutritionWrite = authorizationMemory.bool(forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
-
-        if requestStatus == .shouldRequest && !didRequestNutritionWrite {
-            try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
-            authorizationMemory.set(true, forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
-        }
-
-        guard shareTypes.allSatisfy({ healthStore.authorizationStatus(for: $0) == .sharingAuthorized }) else {
+        let authorizedShareTypes = shareTypes.filter { healthStore.authorizationStatus(for: $0) == .sharingAuthorized }
+        guard !authorizedShareTypes.isEmpty else {
             throw HealthKitServiceError.writeAuthorizationDenied
         }
 
-        return try await saveNutritionSamples(for: values, at: date)
+        return try await saveNutritionSamples(for: values, at: date, authorizedShareTypes: authorizedShareTypes)
     }
 
-    private func saveNutritionSamples(for values: MealEstimateResult, at date: Date) async throws -> [String] {
+    private func requestNutritionWriteAuthorizationIfNeeded(for shareTypes: Set<HKSampleType>) async throws {
+        let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
+        guard requestStatus == .shouldRequest else {
+            rememberNutritionWriteRequest(for: shareTypes)
+            return
+        }
+
+        try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
+        rememberNutritionWriteRequest(for: shareTypes)
+    }
+
+    private func rememberNutritionWriteRequest(for shareTypes: Set<HKSampleType>) {
+        authorizationMemory.set(true, forKey: AuthorizationMemoryKey.didRequestNutritionWrite)
+        authorizationMemory.set(
+            nutritionWriteSignature(for: shareTypes),
+            forKey: AuthorizationMemoryKey.requestedNutritionWriteSignature
+        )
+    }
+
+    private func nutritionWriteSignature(for shareTypes: Set<HKSampleType>) -> String {
+        shareTypes
+            .map(\.identifier)
+            .sorted()
+            .joined(separator: "|")
+    }
+
+    private func saveNutritionSamples(
+        for values: MealEstimateResult,
+        at date: Date,
+        authorizedShareTypes: Set<HKSampleType>
+    ) async throws -> [String] {
         let samples = try nutritionSamples(for: values, at: date)
+            .filter { authorizedShareTypes.contains($0.sampleType) }
         guard !samples.isEmpty else {
-            return []
+            throw HealthKitServiceError.writeAuthorizationDenied
         }
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in

@@ -75,6 +75,11 @@ protocol HealthServicing {
     func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String]
 }
 
+struct MealSaveResult {
+    var didSaveToAppleHealth: Bool
+    var appleHealthMessage: String?
+}
+
 protocol CoachServicing {
     func generateDailyCards(
         profile: UserProfile,

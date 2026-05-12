@@ -38,10 +38,19 @@ final class MealRecordSyncService: MealRecordSyncing {
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws {
         let row = MealRecordRow(meal: meal, userId: userId)
 
-        try await client
-            .from("meal_records")
-            .upsert(row, onConflict: "id")
-            .execute()
+        do {
+            try await client
+                .from("meal_records")
+                .upsert(row, onConflict: "id")
+                .execute()
+        } catch let error as PostgrestError where error.isMissingExpandedNutritionColumn {
+            let legacyRow = LegacyMealRecordRow(meal: meal, userId: userId)
+
+            try await client
+                .from("meal_records")
+                .upsert(legacyRow, onConflict: "id")
+                .execute()
+        }
     }
 }
 
@@ -156,6 +165,86 @@ private struct MealRecordRow: Codable {
             healthKitWriteStatus: HealthKitWriteStatus(databaseValue: healthkitWriteStatus) ?? .notRequested,
             healthKitSampleIds: healthkitSampleIds
         )
+    }
+}
+
+private struct LegacyMealRecordRow: Encodable {
+    var id: UUID
+    var userId: UUID
+    var capturedAt: Date
+    var photoStoragePath: String?
+    var mealName: String
+    var servingsText: String
+    var rawEstimate: MealEstimateResult
+    var finalUserEditedValues: MealEstimateResult
+    var caloriesKcal: Double
+    var proteinG: Double
+    var carbsG: Double
+    var fatG: Double
+    var confidence: Double
+    var assumptions: [String]
+    var healthkitWriteStatus: String
+    var healthkitSampleIds: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case capturedAt = "captured_at"
+        case photoStoragePath = "photo_storage_path"
+        case mealName = "meal_name"
+        case servingsText = "servings_text"
+        case rawEstimate = "raw_estimate"
+        case finalUserEditedValues = "final_user_edited_values"
+        case caloriesKcal = "calories_kcal"
+        case proteinG = "protein_g"
+        case carbsG = "carbs_g"
+        case fatG = "fat_g"
+        case confidence
+        case assumptions
+        case healthkitWriteStatus = "healthkit_write_status"
+        case healthkitSampleIds = "healthkit_sample_ids"
+    }
+
+    init(meal: MealRecord, userId: UUID) {
+        let finalValues = meal.finalUserEditedValues
+
+        id = meal.id
+        self.userId = userId
+        capturedAt = meal.capturedAt
+        photoStoragePath = meal.photoStoragePath
+        mealName = finalValues.mealName
+        servingsText = finalValues.servingsText
+        rawEstimate = meal.rawEstimate
+        finalUserEditedValues = finalValues
+        caloriesKcal = finalValues.caloriesKcal
+        proteinG = finalValues.proteinG
+        carbsG = finalValues.carbsG
+        fatG = finalValues.fatG
+        confidence = finalValues.confidence
+        assumptions = finalValues.assumptions
+        healthkitWriteStatus = meal.healthKitWriteStatus.databaseValue
+        healthkitSampleIds = meal.healthKitSampleIds
+    }
+}
+
+private extension PostgrestError {
+    var isMissingExpandedNutritionColumn: Bool {
+        let searchableText = [
+            message,
+            detail,
+            hint,
+            code,
+        ]
+        .compactMap { $0?.lowercased() }
+        .joined(separator: " ")
+
+        return searchableText.contains("schema cache")
+            && (
+                searchableText.contains("fiber_g")
+                    || searchableText.contains("sugar_g")
+                    || searchableText.contains("saturated_fat_g")
+                    || searchableText.contains("sodium_mg")
+            )
     }
 }
 

@@ -246,9 +246,9 @@ final class AppState: ObservableObject {
         estimate: MealEstimateResult,
         reviewedValues: MealEstimateResult,
         writeToAppleHealth: Bool
-    ) async throws {
+    ) async throws -> MealSaveResult {
         guard let authenticatedUser else {
-            return
+            return MealSaveResult(didSaveToAppleHealth: false, appleHealthMessage: nil)
         }
 
         let mealId = UUID()
@@ -268,7 +268,7 @@ final class AppState: ObservableObject {
             healthKitSampleIds: []
         )
 
-        var healthWritebackFailed = false
+        var healthWritebackError: Error?
         if writeToAppleHealth {
             do {
                 let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
@@ -277,14 +277,26 @@ final class AppState: ObservableObject {
             } catch {
                 meal.healthKitWriteStatus = .failed
                 meal.healthKitSampleIds = []
-                healthWritebackFailed = true
+                healthWritebackError = error
             }
         }
 
         try await saveMeal(meal)
-        if healthWritebackFailed {
-            mealSyncStatus = "Meal saved. Apple Health write access is off."
+
+        if let healthWritebackError {
+            let message = healthWritebackError.localizedDescription
+            mealSyncStatus = "Meal saved. Apple Health write failed."
+            return MealSaveResult(didSaveToAppleHealth: false, appleHealthMessage: message)
         }
+
+        if writeToAppleHealth {
+            Task { await refreshHealthSnapshot() }
+        }
+
+        return MealSaveResult(
+            didSaveToAppleHealth: writeToAppleHealth,
+            appleHealthMessage: writeToAppleHealth ? "Meal saved to Apple Health." : nil
+        )
     }
 
     private func saveLocalMealPhoto(_ imageData: Data, mealId: UUID) -> String? {

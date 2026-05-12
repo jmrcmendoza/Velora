@@ -76,6 +76,7 @@ struct MealReviewView: View {
     @State private var reviewedSodium = ""
     @State private var shouldWriteToAppleHealth = true
     @State private var errorMessage: String?
+    @State private var statusMessage: String?
     @State private var isSaving = false
     @State private var isEstimating = false
 
@@ -94,6 +95,13 @@ struct MealReviewView: View {
                         Text(errorMessage)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(BrandColors.gold)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(BrandColors.evergreen)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -258,6 +266,7 @@ struct MealReviewView: View {
 
     private func estimateMeal() async {
         errorMessage = nil
+        statusMessage = nil
 
         let details = mealDetails.trimmingCharacters(in: .whitespacesAndNewlines)
         let estimationDetails = details.isEmpty ? "No extra meal details provided." : details
@@ -276,6 +285,7 @@ struct MealReviewView: View {
 
     private func saveMeal(writeToAppleHealth: Bool? = nil) async {
         errorMessage = nil
+        statusMessage = nil
 
         guard let estimate else {
             await estimateMeal()
@@ -291,12 +301,16 @@ struct MealReviewView: View {
         defer { isSaving = false }
 
         do {
-            try await appState.saveReviewedMeal(
+            let result = try await appState.saveReviewedMeal(
                 imageData: imageData,
                 estimate: estimate,
                 reviewedValues: reviewedValues,
                 writeToAppleHealth: writeToAppleHealth ?? shouldWriteToAppleHealth
             )
+            if shouldWriteToAppleHealth && !result.didSaveToAppleHealth {
+                errorMessage = result.appleHealthMessage ?? "Meal saved, but Apple Health did not accept the nutrition write."
+                return
+            }
             onFinished()
         } catch {
             errorMessage = error.localizedDescription
