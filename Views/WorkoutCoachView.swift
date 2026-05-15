@@ -12,6 +12,7 @@ struct WorkoutCoachView: View {
     @State private var isSaving = false
     @State private var didSaveContext = false
     @State private var isShowingWorkoutLog = false
+    @State private var shouldScrollToWorkoutResult = false
 
     private var hasSavedWorkoutContextToday: Bool {
         if didSaveContext {
@@ -37,44 +38,57 @@ struct WorkoutCoachView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !hasSavedWorkoutContextToday {
-                        header
-                        readinessCheck
-                    }
-                    workoutRoutine
-                    workoutLogSection
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(BrandColors.gold)
-                    }
-
-                    if !hasSavedWorkoutContextToday {
-                        Button {
-                            Task {
-                                await saveWorkoutContext()
-                            }
-                        } label: {
-                            HStack {
-                                Spacer()
-                                if isSaving {
-                                    ProgressView()
-                                        .tint(.white)
-                                } else {
-                                    Text("Get Today's Workout")
-                                }
-                                Spacer()
-                            }
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if !hasSavedWorkoutContextToday {
+                            header
+                            readinessCheck
                         }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isSaving)
+                        workoutRoutine
+                            .id(WorkoutScrollTarget.workoutRoutine)
+                        workoutLogSection
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(BrandColors.gold)
+                        }
+
+                        if !hasSavedWorkoutContextToday {
+                            Button {
+                                Task {
+                                    await saveWorkoutContext()
+                                }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if isSaving {
+                                        ProgressView()
+                                            .tint(.white)
+                                    } else {
+                                        Text("Get Today's Workout")
+                                    }
+                                    Spacer()
+                                }
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(isSaving)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 24)
+                }
+                .onChange(of: shouldScrollToWorkoutResult) { _, shouldScroll in
+                    guard shouldScroll else {
+                        return
+                    }
+
+                    shouldScrollToWorkoutResult = false
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        scrollProxy.scrollTo(WorkoutScrollTarget.workoutRoutine, anchor: .top)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
             }
             .background(BrandBackground())
             .navigationTitle("Workout")
@@ -396,10 +410,15 @@ struct WorkoutCoachView: View {
             try await appState.saveCheckIn(checkIn)
             didSaveContext = true
             await appState.refreshWorkoutCoachResult()
+            shouldScrollToWorkoutResult = true
         } catch {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+private enum WorkoutScrollTarget {
+    static let workoutRoutine = "workoutRoutine"
 }
 
 private struct WorkoutLogEditorView: View {

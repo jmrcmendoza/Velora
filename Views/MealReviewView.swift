@@ -82,48 +82,60 @@ struct MealReviewView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    mealPhoto
-                    detailsEditor
-                    if let estimate {
-                        nutritionReview(estimate: estimate)
-                        healthWritebackToggle
-                    }
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(BrandColors.gold)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(BrandColors.evergreen)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Button {
-                        handlePrimaryAction()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isSaving || isEstimating {
-                                ProgressView()
-                                    .tint(.white)
-                            } else {
-                                Text(estimate == nil ? "Estimate Meal" : "Save Meal")
-                            }
-                            Spacer()
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        mealPhoto
+                        detailsEditor
+                        if let estimate {
+                            nutritionReview(estimate: estimate)
+                                .id(MealReviewScrollTarget.nutritionReview)
+                            healthWritebackToggle
                         }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(BrandColors.gold)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        if let statusMessage {
+                            Text(statusMessage)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(BrandColors.evergreen)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Button {
+                            handlePrimaryAction()
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if isSaving || isEstimating {
+                                    ProgressView()
+                                        .tint(.white)
+                                } else {
+                                    Text(estimate == nil ? "Estimate Meal" : "Save Meal")
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(isSaving || isEstimating)
                     }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(isSaving || isEstimating)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 24)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
+                .onChange(of: estimate != nil) { _, hasEstimate in
+                    guard hasEstimate else {
+                        return
+                    }
+
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        scrollProxy.scrollTo(MealReviewScrollTarget.nutritionReview, anchor: .top)
+                    }
+                }
             }
             .background(BrandBackground())
             .navigationTitle("Review Meal")
@@ -374,6 +386,10 @@ struct MealReviewView: View {
         formatter.maximumFractionDigits = 1
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
+}
+
+private enum MealReviewScrollTarget {
+    static let nutritionReview = "nutritionReview"
 }
 
 private struct MealImagePicker: UIViewControllerRepresentable {
