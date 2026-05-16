@@ -9,6 +9,7 @@ struct TodayView: View {
     @State private var isShowingSettings = false
     @State private var isShowingDietCoach = false
     @State private var isShowingWorkoutCoach = false
+    @State private var todayBanner: TodayBanner?
 
     var body: some View {
         NavigationStack {
@@ -19,6 +20,14 @@ struct TodayView: View {
                             topActionArea
                             heroCard
                             healthSummary(scrollProxy: proxy)
+                            if let todayBanner {
+                                InlineStatusBanner(
+                                    title: todayBanner.title,
+                                    message: todayBanner.message,
+                                    systemImage: todayBanner.systemImage
+                                )
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                            }
                             mealsToday
                             coachCards
                                 .id(ScrollTarget.coachCards)
@@ -62,7 +71,9 @@ struct TodayView: View {
                 await refreshDashboard()
             }
             .sheet(isPresented: $isShowingMealReview) {
-                MealCaptureFlowView()
+                MealCaptureFlowView { reviewedMeal in
+                    showMealSavedBanner(for: reviewedMeal)
+                }
                     .environmentObject(appState)
             }
             .sheet(isPresented: $isShowingDietCoach) {
@@ -291,6 +302,32 @@ struct TodayView: View {
         await appState.refreshDailyCoach()
     }
 
+    private func showMealSavedBanner(for meal: MealEstimateResult) {
+        let calories = Int(meal.caloriesKcal.rounded())
+        let protein = Int(meal.proteinG.rounded())
+        let name = meal.mealName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mealName = name.isEmpty ? "Meal" : name
+        let banner = TodayBanner(
+            title: "Meal saved",
+            message: "\(mealName) added: \(calories) kcal and \(protein)g protein."
+        )
+
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+            todayBanner = banner
+        }
+
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard todayBanner?.id == banner.id else {
+                return
+            }
+
+            withAnimation(.easeOut(duration: 0.22)) {
+                todayBanner = nil
+            }
+        }
+    }
+
     private func performSelectedAction() {
         switch selectedAction {
         case .scanMeal:
@@ -305,6 +342,13 @@ struct TodayView: View {
 
 private enum ScrollTarget {
     static let coachCards = "coachCards"
+}
+
+private struct TodayBanner: Identifiable, Equatable {
+    let id = UUID()
+    var title: String
+    var message: String
+    var systemImage: String = "checkmark.circle.fill"
 }
 
 private struct WellnessMetricCard: View {

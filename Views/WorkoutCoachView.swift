@@ -13,6 +13,8 @@ struct WorkoutCoachView: View {
     @State private var didSaveContext = false
     @State private var isShowingWorkoutLog = false
     @State private var shouldScrollToWorkoutResult = false
+    @State private var shouldScrollToWorkoutError = false
+    @State private var isWorkoutResultHighlighted = false
 
     private var hasSavedWorkoutContextToday: Bool {
         if didSaveContext {
@@ -47,37 +49,19 @@ struct WorkoutCoachView: View {
                         }
                         workoutRoutine
                             .id(WorkoutScrollTarget.workoutRoutine)
+                            .resultRevealHighlight(isWorkoutResultHighlighted)
                         workoutLogSection
 
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(BrandColors.gold)
-                        }
-
-                        if !hasSavedWorkoutContextToday {
-                            Button {
-                                Task {
-                                    await saveWorkoutContext()
-                                }
-                            } label: {
-                                HStack {
-                                    Spacer()
-                                    if isSaving {
-                                        ProgressView()
-                                            .tint(.white)
-                                    } else {
-                                        Text("Get Today's Workout")
-                                    }
-                                    Spacer()
-                                }
-                            }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .disabled(isSaving)
+                                .id(WorkoutScrollTarget.errorMessage)
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 24)
+                    .padding(.top, 24)
+                    .padding(.bottom, hasSavedWorkoutContextToday ? 24 : 112)
                 }
                 .onChange(of: shouldScrollToWorkoutResult) { _, shouldScroll in
                     guard shouldScroll else {
@@ -85,8 +69,19 @@ struct WorkoutCoachView: View {
                     }
 
                     shouldScrollToWorkoutResult = false
+                    triggerWorkoutResultHighlight()
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
                         scrollProxy.scrollTo(WorkoutScrollTarget.workoutRoutine, anchor: .top)
+                    }
+                }
+                .onChange(of: shouldScrollToWorkoutError) { _, shouldScroll in
+                    guard shouldScroll else {
+                        return
+                    }
+
+                    shouldScrollToWorkoutError = false
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        scrollProxy.scrollTo(WorkoutScrollTarget.errorMessage, anchor: .center)
                     }
                 }
             }
@@ -127,6 +122,30 @@ struct WorkoutCoachView: View {
                         existingLog: appState.workoutLog
                     ) { log in
                         try await appState.saveWorkoutLog(log)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !hasSavedWorkoutContextToday {
+                    StickyActionBar {
+                        Button {
+                            Task {
+                                await saveWorkoutContext()
+                            }
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if isSaving {
+                                    ProgressView()
+                                        .tint(.white)
+                                } else {
+                                    Text("Get Today's Workout")
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(isSaving)
                     }
                 }
             }
@@ -387,6 +406,8 @@ struct WorkoutCoachView: View {
     private func saveWorkoutContext() async {
         guard let user = appState.authenticatedUser else {
             errorMessage = "Sign in before creating today's workout."
+            AppHaptics.error()
+            shouldScrollToWorkoutError = true
             return
         }
 
@@ -410,15 +431,27 @@ struct WorkoutCoachView: View {
             try await appState.saveCheckIn(checkIn)
             didSaveContext = true
             await appState.refreshWorkoutCoachResult()
+            AppHaptics.success()
             shouldScrollToWorkoutResult = true
         } catch {
             errorMessage = error.localizedDescription
+            AppHaptics.error()
+            shouldScrollToWorkoutError = true
+        }
+    }
+
+    private func triggerWorkoutResultHighlight() {
+        isWorkoutResultHighlighted = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            isWorkoutResultHighlighted = false
         }
     }
 }
 
 private enum WorkoutScrollTarget {
     static let workoutRoutine = "workoutRoutine"
+    static let errorMessage = "workoutErrorMessage"
 }
 
 private struct WorkoutLogEditorView: View {

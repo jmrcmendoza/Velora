@@ -4,6 +4,8 @@ import UIKit
 struct MealCaptureFlowView: View {
     @Environment(\.dismiss) private var dismiss
 
+    var onMealSaved: (MealEstimateResult) -> Void = { _ in }
+
     @State private var sourceType: UIImagePickerController.SourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
     @State private var capturedImage: UIImage?
     @State private var capturedImageData: Data?
@@ -19,6 +21,7 @@ struct MealCaptureFlowView: View {
                         self.capturedImageData = nil
                         sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
                     },
+                    onMealSaved: onMealSaved,
                     onFinished: {
                         dismiss()
                     }
@@ -60,6 +63,7 @@ struct MealReviewView: View {
     var image: UIImage
     var imageData: Data
     var onRetake: () -> Void
+    var onMealSaved: (MealEstimateResult) -> Void = { _ in }
     var onFinished: () -> Void
 
     @State private var mealDetails = ""
@@ -79,6 +83,9 @@ struct MealReviewView: View {
     @State private var statusMessage: String?
     @State private var isSaving = false
     @State private var isEstimating = false
+    @State private var isNutritionReviewHighlighted = false
+    @State private var shouldScrollToMealError = false
+    @State private var pendingDiscardAction: MealDiscardAction?
 
     var body: some View {
         NavigationStack {
@@ -90,6 +97,7 @@ struct MealReviewView: View {
                         if let estimate {
                             nutritionReview(estimate: estimate)
                                 .id(MealReviewScrollTarget.nutritionReview)
+                                .resultRevealHighlight(isNutritionReviewHighlighted)
                             healthWritebackToggle
                         }
 
@@ -98,6 +106,7 @@ struct MealReviewView: View {
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(BrandColors.gold)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .id(MealReviewScrollTarget.errorMessage)
                         }
 
                         if let statusMessage {
@@ -107,33 +116,29 @@ struct MealReviewView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        Button {
-                            handlePrimaryAction()
-                        } label: {
-                            HStack {
-                                Spacer()
-                                if isSaving || isEstimating {
-                                    ProgressView()
-                                        .tint(.white)
-                                } else {
-                                    Text(estimate == nil ? "Estimate Meal" : "Save Meal")
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isSaving || isEstimating)
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 24)
+                    .padding(.top, 24)
+                    .padding(.bottom, 112)
                 }
                 .onChange(of: estimate != nil) { _, hasEstimate in
                     guard hasEstimate else {
                         return
                     }
 
+                    triggerNutritionReviewHighlight()
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
                         scrollProxy.scrollTo(MealReviewScrollTarget.nutritionReview, anchor: .top)
+                    }
+                }
+                .onChange(of: shouldScrollToMealError) { _, shouldScroll in
+                    guard shouldScroll else {
+                        return
+                    }
+
+                    shouldScrollToMealError = false
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        scrollProxy.scrollTo(MealReviewScrollTarget.errorMessage, anchor: .center)
                     }
                 }
             }
@@ -143,17 +148,52 @@ struct MealReviewView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") {
-                        onFinished()
+                        requestDismiss(.finish)
                     }
                     .foregroundStyle(BrandColors.evergreen)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Retake") {
-                        onRetake()
+                        requestDismiss(.retake)
                     }
                     .foregroundStyle(BrandColors.violet)
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
+                StickyActionBar {
+                    Button {
+                        handlePrimaryAction()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isSaving || isEstimating {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Text(estimate == nil ? "Estimate Meal" : "Save Meal")
+                            }
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isSaving || isEstimating)
+                }
+            }
+            .confirmationDialog(
+                "Discard this meal review?",
+                isPresented: isDiscardConfirmationPresented,
+                titleVisibility: .visible,
+                presenting: pendingDiscardAction
+            ) { action in
+                Button("Discard Changes", role: .destructive) {
+                    performDiscard(action)
+                }
+                Button("Keep Editing", role: .cancel) {
+                    pendingDiscardAction = nil
+                }
+            } message: { _ in
+                Text("Your generated estimate and reviewed values will be lost.")
             }
             .onAppear {
                 shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
@@ -167,6 +207,21 @@ struct MealReviewView: View {
                 }
             }
         }
+    }
+
+    private var hasUnsavedReview: Bool {
+        estimate != nil
+    }
+
+    private var isDiscardConfirmationPresented: Binding<Bool> {
+        Binding(
+            get: { pendingDiscardAction != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingDiscardAction = nil
+                }
+            }
+        )
     }
 
     private var mealPhoto: some View {
@@ -276,6 +331,25 @@ struct MealReviewView: View {
         Task { await saveMeal() }
     }
 
+    private func requestDismiss(_ action: MealDiscardAction) {
+        guard hasUnsavedReview else {
+            performDiscard(action)
+            return
+        }
+
+        pendingDiscardAction = action
+    }
+
+    private func performDiscard(_ action: MealDiscardAction) {
+        pendingDiscardAction = nil
+        switch action {
+        case .finish:
+            onFinished()
+        case .retake:
+            onRetake()
+        }
+    }
+
     private func estimateMeal() async {
         errorMessage = nil
         statusMessage = nil
@@ -290,8 +364,11 @@ struct MealReviewView: View {
             let estimate = try await appState.estimateReviewedMeal(imageData: imageData, details: estimationDetails)
             self.estimate = estimate
             applyEstimateToForm(estimate)
+            AppHaptics.success()
         } catch {
             errorMessage = error.localizedDescription
+            AppHaptics.error()
+            shouldScrollToMealError = true
         }
     }
 
@@ -306,6 +383,8 @@ struct MealReviewView: View {
 
         guard let reviewedValues else {
             errorMessage = "Check the nutrition numbers before saving."
+            AppHaptics.error()
+            shouldScrollToMealError = true
             return
         }
 
@@ -321,11 +400,17 @@ struct MealReviewView: View {
             )
             if shouldWriteToAppleHealth && !result.didSaveToAppleHealth {
                 errorMessage = result.appleHealthMessage ?? "Meal saved, but Apple Health did not accept the nutrition write."
+                AppHaptics.error()
+                shouldScrollToMealError = true
                 return
             }
+            AppHaptics.success()
+            onMealSaved(reviewedValues)
             onFinished()
         } catch {
             errorMessage = error.localizedDescription
+            AppHaptics.error()
+            shouldScrollToMealError = true
         }
     }
 
@@ -378,6 +463,14 @@ struct MealReviewView: View {
         reviewedSodium = formattedNumber(estimate.sodiumMg)
     }
 
+    private func triggerNutritionReviewHighlight() {
+        isNutritionReviewHighlighted = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            isNutritionReviewHighlighted = false
+        }
+    }
+
     private func formattedNumber(_ value: Double) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -390,6 +483,21 @@ struct MealReviewView: View {
 
 private enum MealReviewScrollTarget {
     static let nutritionReview = "nutritionReview"
+    static let errorMessage = "mealErrorMessage"
+}
+
+private enum MealDiscardAction: Identifiable {
+    case finish
+    case retake
+
+    var id: String {
+        switch self {
+        case .finish:
+            "finish"
+        case .retake:
+            "retake"
+        }
+    }
 }
 
 private struct MealImagePicker: UIViewControllerRepresentable {

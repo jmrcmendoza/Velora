@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum BrandColors {
     static let evergreen = Color(red: 0.21, green: 0.14, blue: 0.28)
@@ -237,6 +238,71 @@ struct ActionButtonStyle: ButtonStyle {
     }
 }
 
+struct StickyActionBar<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(BrandColors.sage.opacity(0.38))
+
+            content
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+        }
+        .background(.ultraThinMaterial)
+    }
+}
+
+struct InlineStatusBanner: View {
+    var title: String
+    var message: String
+    var systemImage: String = "checkmark.circle.fill"
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            BrandIconBadge(
+                systemImage: systemImage,
+                foregroundColor: .white,
+                backgroundColor: BrandColors.evergreen
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+                Text(message)
+                    .font(.subheadline)
+                    .lineSpacing(2)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(.white.opacity(0.94))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(BrandColors.sage.opacity(0.58), lineWidth: 1)
+        )
+        .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 18, y: 10)
+    }
+}
+
+@MainActor
+enum AppHaptics {
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func error() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+    }
+}
+
 extension View {
     func panelStyle() -> some View {
         padding(18)
@@ -259,5 +325,14 @@ extension View {
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
             )
+    }
+
+    func resultRevealHighlight(_ isActive: Bool) -> some View {
+        overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(BrandColors.gold.opacity(isActive ? 0.82 : 0), lineWidth: isActive ? 3 : 0)
+                .shadow(color: BrandColors.gold.opacity(isActive ? 0.35 : 0), radius: isActive ? 18 : 0, y: 0)
+                .animation(.easeInOut(duration: 0.24), value: isActive)
+        )
     }
 }
