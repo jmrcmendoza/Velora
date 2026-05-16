@@ -292,6 +292,107 @@ struct InlineStatusBanner: View {
     }
 }
 
+struct BrandInfoChip: View {
+    var title: String
+    var systemImage: String? = nil
+    var tint: Color = BrandColors.violet
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.caption2.weight(.bold))
+            }
+
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(tint.opacity(0.12))
+        .clipShape(Capsule())
+    }
+}
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    var rowSpacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? 0
+        let rows = arrange(subviews: subviews, maxWidth: maxWidth)
+        let height = rows.reduce(CGFloat.zero) { total, row in
+            total + row.height
+        } + CGFloat(max(rows.count - 1, 0)) * rowSpacing
+
+        let width = rows.map(\.width).max() ?? 0
+        return CGSize(width: maxWidth > 0 ? min(width, maxWidth) : width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = arrange(subviews: subviews, maxWidth: bounds.width)
+        var y = bounds.minY
+
+        for row in rows {
+            var x = bounds.minX
+            for item in row.items {
+                subviews[item.index].place(
+                    at: CGPoint(x: x, y: y),
+                    proposal: ProposedViewSize(item.size)
+                )
+                x += item.size.width + spacing
+            }
+            y += row.height + rowSpacing
+        }
+    }
+
+    private func arrange(subviews: Subviews, maxWidth: CGFloat) -> [FlowLayoutRow] {
+        var rows: [FlowLayoutRow] = []
+        var current = FlowLayoutRow()
+
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let shouldWrap = maxWidth > 0 && !current.items.isEmpty && current.width + spacing + size.width > maxWidth
+
+            if shouldWrap {
+                rows.append(current)
+                current = FlowLayoutRow()
+            }
+
+            current.append(index: index, size: size, spacing: spacing)
+        }
+
+        if !current.items.isEmpty {
+            rows.append(current)
+        }
+
+        return rows
+    }
+}
+
+private struct FlowLayoutRow {
+    struct Item {
+        var index: Int
+        var size: CGSize
+    }
+
+    var items: [Item] = []
+    var width: CGFloat = 0
+    var height: CGFloat = 0
+
+    mutating func append(index: Int, size: CGSize, spacing: CGFloat) {
+        if !items.isEmpty {
+            width += spacing
+        }
+        items.append(Item(index: index, size: size))
+        width += size.width
+        height = max(height, size.height)
+    }
+}
+
 @MainActor
 enum AppHaptics {
     static func success() {

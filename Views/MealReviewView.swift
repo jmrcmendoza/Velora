@@ -255,6 +255,8 @@ struct MealReviewView: View {
     private func nutritionReview(estimate: MealEstimateResult) -> some View {
         SectionPanel(title: "Nutrition review", subtitle: "Adjust the estimate before saving. These reviewed numbers become your meal record.") {
             VStack(spacing: 12) {
+                MealEstimateConfidenceView(estimate: estimate)
+
                 TextField("Meal name", text: $reviewedMealName)
                     .fieldStyle()
                 TextField("Servings", text: $reviewedServings)
@@ -271,13 +273,6 @@ struct MealReviewView: View {
                     nutritionField("Sodium", text: $reviewedSodium, suffix: "mg")
                 }
 
-                if !estimate.assumptions.isEmpty {
-                    Text(estimate.assumptions.joined(separator: " "))
-                        .font(.footnote)
-                        .lineSpacing(2)
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
     }
@@ -497,6 +492,100 @@ private enum MealDiscardAction: Identifiable {
         case .retake:
             "retake"
         }
+    }
+}
+
+private struct MealEstimateConfidenceView: View {
+    var estimate: MealEstimateResult
+
+    private var confidence: MealEstimateConfidence {
+        MealEstimateConfidence(value: estimate.confidence)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                BrandInfoChip(
+                    title: confidence.title,
+                    systemImage: confidence.systemImage,
+                    tint: confidence.tint
+                )
+
+                Text(confidence.detail)
+                    .font(.footnote)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !estimate.assumptions.isEmpty {
+                FlowLayout(spacing: 8, rowSpacing: 8) {
+                    ForEach(estimate.assumptions, id: \.self) { assumption in
+                        BrandInfoChip(
+                            title: assumption,
+                            systemImage: "info.circle",
+                            tint: BrandColors.charcoal.opacity(0.72)
+                        )
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(confidence.tint.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(confidence.tint.opacity(0.28), lineWidth: 1)
+        )
+    }
+}
+
+private struct MealEstimateConfidence {
+    var value: Double
+
+    var title: String {
+        switch normalized {
+        case 0.75...:
+            "High confidence"
+        case 0.55..<0.75:
+            "Medium confidence"
+        default:
+            "Needs review"
+        }
+    }
+
+    var detail: String {
+        if normalized <= 0 {
+            return "AI confidence was not available, so review the numbers closely."
+        }
+
+        return "\(Int((normalized * 100).rounded()))% estimate confidence"
+    }
+
+    var systemImage: String {
+        switch normalized {
+        case 0.75...:
+            "checkmark.seal.fill"
+        case 0.55..<0.75:
+            "scope"
+        default:
+            "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch normalized {
+        case 0.75...:
+            BrandColors.evergreen
+        case 0.55..<0.75:
+            BrandColors.violet
+        default:
+            BrandColors.gold
+        }
+    }
+
+    private var normalized: Double {
+        min(max(value, 0), 1)
     }
 }
 

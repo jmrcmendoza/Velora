@@ -19,6 +19,7 @@ struct TodayView: View {
                         VStack(alignment: .leading, spacing: 22) {
                             topActionArea
                             heroCard
+                            dailyRecap
                             healthSummary(scrollProxy: proxy)
                             if let todayBanner {
                                 InlineStatusBanner(
@@ -114,10 +115,17 @@ struct TodayView: View {
     }
 
     private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let content = TodayHeroContent.make(
+            healthState: appState.healthDataState,
+            healthSnapshot: appState.healthSnapshot,
+            mealRecords: appState.mealRecords,
+            latestCheckIn: appState.latestCheckIn
+        )
+
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 14) {
                 VeloraMark(size: 54)
-                Text("Today")
+                Text(content.badgeText)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(BrandColors.violet)
                     .padding(.horizontal, 14)
@@ -127,27 +135,25 @@ struct TodayView: View {
                 Spacer()
             }
 
-            Text("Your wellness,\nclearer today.")
+            Text(content.title)
                 .font(.system(size: 33, weight: .bold, design: .rounded))
                 .foregroundStyle(BrandColors.evergreen)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("You’re trending well—keep meals simple,\nstay active, and protect your rest.")
+            Text(content.subtitle)
                 .font(.system(size: 18, weight: .medium, design: .rounded))
                 .lineSpacing(5)
                 .foregroundStyle(BrandColors.charcoal.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true)
 
-            if appState.healthDataState.shouldShowHeroStatus {
-                Label(appState.healthDataState.heroStatusText, systemImage: appState.healthDataState.systemImage)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(appState.healthDataState.heroTint)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(appState.healthDataState.heroBackground)
-                    .clipShape(Capsule())
-            }
+            Label(content.statusText, systemImage: content.systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(content.statusTint)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(content.statusBackground)
+                .clipShape(Capsule())
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,6 +171,61 @@ struct TodayView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 30, y: 18)
+    }
+
+    private var dailyRecap: some View {
+        let items = TodayRecapItem.make(
+            healthState: appState.healthDataState,
+            healthSnapshot: appState.healthSnapshot,
+            mealRecords: appState.mealRecords,
+            latestCheckIn: appState.latestCheckIn,
+            workoutResult: appState.workoutCoachResult,
+            coachStatus: appState.coachSyncStatus
+        )
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("What changed?")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+
+                Spacer()
+
+                Text(appState.coachSyncStatus)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.violet)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.74)
+            }
+
+            ForEach(items) { item in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: item.systemImage)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(item.tint)
+                        .frame(width: 24, height: 24)
+                        .background(item.tint.opacity(0.12))
+                        .clipShape(Circle())
+
+                    Text(item.text)
+                        .font(.subheadline)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.74))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(BrandColors.sage.opacity(0.42), lineWidth: 1)
+        )
+        .shadow(color: BrandColors.evergreen.opacity(0.06), radius: 16, y: 8)
     }
 
     private func healthSummary(scrollProxy: ScrollViewProxy) -> some View {
@@ -282,6 +343,19 @@ struct TodayView: View {
                     Text(card.action)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(BrandColors.evergreen)
+
+                    Button {
+                        performCoachCardAction(for: card.type)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: card.type.actionSystemImage)
+                            Text(card.type.actionTitle)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                        }
+                    }
+                    .buttonStyle(CoachCardActionButtonStyle())
                 }
                 .panelStyle()
             }
@@ -338,6 +412,19 @@ struct TodayView: View {
             isShowingWorkoutCoach = true
         }
     }
+
+    private func performCoachCardAction(for type: CoachCardType) {
+        switch type {
+        case .food:
+            selectedAction = .scanMeal
+            isShowingMealReview = true
+        case .workout:
+            selectedAction = .workoutCoach
+            isShowingWorkoutCoach = true
+        case .lifestyle:
+            isShowingSettings = true
+        }
+    }
 }
 
 private enum ScrollTarget {
@@ -349,6 +436,210 @@ private struct TodayBanner: Identifiable, Equatable {
     var title: String
     var message: String
     var systemImage: String = "checkmark.circle.fill"
+}
+
+private struct TodayHeroContent {
+    var badgeText: String
+    var title: String
+    var subtitle: String
+    var statusText: String
+    var systemImage: String
+    var statusTint: Color
+    var statusBackground: Color
+
+    static func make(
+        healthState: HealthDataState,
+        healthSnapshot: HealthSnapshot,
+        mealRecords: [MealRecord],
+        latestCheckIn: CheckIn?
+    ) -> TodayHeroContent {
+        if case .refreshing = healthState {
+            return TodayHeroContent(
+                badgeText: "Syncing",
+                title: "Refreshing\nyour day.",
+                subtitle: "Velora is pulling in your latest health context before tightening today’s guidance.",
+                statusText: healthState.heroStatusText,
+                systemImage: healthState.systemImage,
+                statusTint: healthState.heroTint,
+                statusBackground: healthState.heroBackground
+            )
+        }
+
+        if let latestCheckIn, latestCheckIn.sorenessLevel >= 4 {
+            return TodayHeroContent(
+                badgeText: "Recovery",
+                title: "Protect recovery\ntoday.",
+                subtitle: "Soreness is high, so keep movement clean and let meals support repair.",
+                statusText: latestCheckIn.summaryText,
+                systemImage: "figure.cooldown",
+                statusTint: BrandColors.gold,
+                statusBackground: BrandColors.gold.opacity(0.18)
+            )
+        }
+
+        if let latestCheckIn, latestCheckIn.energyLevel <= 2 {
+            return TodayHeroContent(
+                badgeText: "Readiness",
+                title: "Keep the effort\nmeasured.",
+                subtitle: "Energy is running low, so today’s useful move is steady food and a realistic workout window.",
+                statusText: latestCheckIn.summaryText,
+                systemImage: "battery.25",
+                statusTint: BrandColors.gold,
+                statusBackground: BrandColors.gold.opacity(0.18)
+            )
+        }
+
+        if let sleepHours = healthSnapshot.sleepHours, sleepHours < 6.5 {
+            return TodayHeroContent(
+                badgeText: "Sleep",
+                title: "Go easier,\nrecover better.",
+                subtitle: "Sleep looks light, so Velora will favor simple meals and lower-pressure movement.",
+                statusText: "\(sleepHours.formatted(.number.precision(.fractionLength(1)))) hr sleep synced",
+                systemImage: "moon.zzz.fill",
+                statusTint: BrandColors.violet,
+                statusBackground: BrandColors.sage.opacity(0.36)
+            )
+        }
+
+        if healthSnapshot.exerciseMinutes >= 30 || healthSnapshot.steps >= 8_000 {
+            return TodayHeroContent(
+                badgeText: "Momentum",
+                title: "You’ve got\nmomentum.",
+                subtitle: "Activity is already moving, so the rest of today can focus on staying fueled and steady.",
+                statusText: "\(healthSnapshot.steps.formatted()) steps, \(healthSnapshot.exerciseMinutes) min exercise",
+                systemImage: "flame.fill",
+                statusTint: BrandColors.evergreen,
+                statusBackground: BrandColors.sage.opacity(0.34)
+            )
+        }
+
+        if !mealRecords.isEmpty {
+            let totals = mealRecords.dietaryTotals
+            return TodayHeroContent(
+                badgeText: "Meals",
+                title: "Food context\nis clearer.",
+                subtitle: "You have real meal data today, so Velora can make the next suggestion less generic.",
+                statusText: "\(mealRecords.count) saved meals, \(Int(totals.proteinG))g protein",
+                systemImage: "fork.knife",
+                statusTint: BrandColors.evergreen,
+                statusBackground: BrandColors.sage.opacity(0.34)
+            )
+        }
+
+        return TodayHeroContent(
+            badgeText: "Today",
+            title: "Your wellness,\nclearer today.",
+            subtitle: healthState.canGenerateCoach
+                ? "Start with one real signal: a meal, a readiness check, or a short movement block."
+                : "Connect Apple Health or log one meal so today’s guidance can get more personal.",
+            statusText: healthState.heroStatusText,
+            systemImage: healthState.systemImage,
+            statusTint: healthState.heroTint,
+            statusBackground: healthState.heroBackground
+        )
+    }
+}
+
+private struct TodayRecapItem: Identifiable {
+    let id = UUID()
+    var text: String
+    var systemImage: String
+    var tint: Color
+
+    static func make(
+        healthState: HealthDataState,
+        healthSnapshot: HealthSnapshot,
+        mealRecords: [MealRecord],
+        latestCheckIn: CheckIn?,
+        workoutResult: WorkoutCoachResult?,
+        coachStatus: String
+    ) -> [TodayRecapItem] {
+        var items: [TodayRecapItem] = []
+
+        if !mealRecords.isEmpty {
+            let totals = mealRecords.dietaryTotals
+            items.append(
+                TodayRecapItem(
+                    text: "\(mealRecords.count) saved meals give Velora \(Int(totals.caloriesKcal)) kcal and \(Int(totals.proteinG))g protein to work from.",
+                    systemImage: "fork.knife",
+                    tint: BrandColors.evergreen
+                )
+            )
+        }
+
+        if let latestCheckIn, Calendar.current.isDate(latestCheckIn.checkedInAt, inSameDayAs: .now) {
+            items.append(
+                TodayRecapItem(
+                    text: "Readiness is set: energy \(latestCheckIn.energyLevel)/5, soreness \(latestCheckIn.sorenessLevel)/5, \(latestCheckIn.availableMinutes) minutes available.",
+                    systemImage: "slider.horizontal.3",
+                    tint: latestCheckIn.sorenessLevel >= 4 || latestCheckIn.energyLevel <= 2 ? BrandColors.gold : BrandColors.violet
+                )
+            )
+        }
+
+        if let workoutResult {
+            items.append(
+                TodayRecapItem(
+                    text: "Workout guidance is ready: \(workoutResult.plan.title) for about \(workoutResult.plan.estimatedDurationMinutes) minutes.",
+                    systemImage: "figure.strengthtraining.traditional",
+                    tint: BrandColors.violet
+                )
+            )
+        }
+
+        if items.count < 3 {
+            switch healthState {
+            case .appleHealth:
+                items.append(
+                    TodayRecapItem(
+                        text: "Apple Health is connected with \(healthSnapshot.steps.formatted()) steps and \(healthSnapshot.exerciseMinutes) exercise minutes today.",
+                        systemImage: "heart.text.square.fill",
+                        tint: BrandColors.evergreen
+                    )
+                )
+            case .refreshing:
+                items.append(
+                    TodayRecapItem(
+                        text: "Health data is refreshing, so coach cards may update once the sync finishes.",
+                        systemImage: "arrow.clockwise",
+                        tint: BrandColors.violet
+                    )
+                )
+            case .sample, .unavailable:
+                items.append(
+                    TodayRecapItem(
+                        text: "Health data is limited, so today’s guidance is using saved meals, readiness, and profile defaults.",
+                        systemImage: "heart.slash",
+                        tint: BrandColors.gold
+                    )
+                )
+            }
+        }
+
+        if items.count < 3 {
+            items.append(
+                TodayRecapItem(
+                    text: coachStatus,
+                    systemImage: "sparkles",
+                    tint: BrandColors.violet
+                )
+            )
+        }
+
+        return Array(items.prefix(3))
+    }
+}
+
+private struct CoachCardActionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColors.evergreen)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(configuration.isPressed ? BrandColors.sage.opacity(0.62) : BrandColors.sage.opacity(0.34))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
 }
 
 private struct WellnessMetricCard: View {
@@ -828,6 +1119,28 @@ private extension CoachCardType {
             "figure.strengthtraining.traditional"
         case .lifestyle:
             "leaf"
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .food:
+            "Scan a meal"
+        case .workout:
+            "Open workout"
+        case .lifestyle:
+            "Open settings"
+        }
+    }
+
+    var actionSystemImage: String {
+        switch self {
+        case .food:
+            "camera.fill"
+        case .workout:
+            "dumbbell.fill"
+        case .lifestyle:
+            "gearshape.fill"
         }
     }
 }
