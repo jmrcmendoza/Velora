@@ -73,9 +73,9 @@ struct OnboardingView: View {
     private var headerSubtitle: String {
         switch authMode {
         case .register:
-            "Connect your health data, track meals with confidence, and receive daily guidance shaped around your life."
+            "Family beta access is invite-only. Use the email that was added to the Velora family list."
         case .signIn:
-            "Sign in to continue your calm daily wellness guidance."
+            "Sign in with your invited family account to continue your calm daily wellness guidance."
         }
     }
 
@@ -547,8 +547,21 @@ struct OnboardingView: View {
             appState.completeOnboarding(with: profile, user: pendingProfileUser ?? user)
             pendingProfileUser = nil
         } catch {
-            authMessage = error.localizedDescription
+            authMessage = userFacingAuthMessage(for: error)
         }
+    }
+
+    private func userFacingAuthMessage(for error: Error) -> String {
+        let message = error.localizedDescription
+        let normalizedMessage = message.lowercased()
+
+        if normalizedMessage.contains("family invite list")
+            || normalizedMessage.contains("not on the velora")
+            || normalizedMessage.contains("403") {
+            return "This email is not on the Velora family invite list. Ask the family admin to add it, then try again."
+        }
+
+        return message
     }
 
     private func formattedNumber(_ value: Double) -> String {
@@ -608,7 +621,7 @@ private enum AuthMode: String, CaseIterable, Identifiable {
     var accountTitle: String {
         switch self {
         case .register:
-            "Create your account"
+            "Create your family account"
         case .signIn:
             "Welcome back"
         }
@@ -617,9 +630,9 @@ private enum AuthMode: String, CaseIterable, Identifiable {
     var accountSubtitle: String {
         switch self {
         case .register:
-            "Start with a private account, then tune Velora around your goals."
+            "Only invited family emails can create a Velora account during this beta."
         case .signIn:
-            "Use the account connected to your wellness profile."
+            "Use the invited account connected to your wellness profile."
         }
     }
 

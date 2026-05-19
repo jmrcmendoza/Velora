@@ -135,6 +135,9 @@ Deno.serve(async (req: Request) => {
   if (error || !data.user) {
     return json({ error: "Unauthorized" }, 401);
   }
+  if (!await isFamilyAllowed(supabase)) {
+    return json({ error: "This account is not on the Velora family invite list." }, 403);
+  }
 
   const payload = await req.json() as DietCoachRequest;
   const model = Deno.env.get("OPENAI_DIET_COACH_MODEL") ?? "gpt-5.4-mini";
@@ -220,6 +223,11 @@ function createUserClient(authHeader: string) {
       },
     },
   });
+}
+
+async function isFamilyAllowed(supabase: ReturnType<typeof createUserClient>): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_current_user_family_allowed");
+  return !error && data === true;
 }
 
 function getSupabasePublishableKey(): string {

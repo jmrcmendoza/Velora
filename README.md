@@ -59,3 +59,44 @@ supabase functions deploy workout-coach
 ```
 
 Do not commit `supabase/functions/.env`.
+
+## Family-Only Deployment
+
+Velora's first production deployment is intended for private family use. App distribution should happen through App Store Connect/TestFlight after Apple Developer Program enrollment, but backend access is also restricted in Supabase so the app is not usable by non-family accounts.
+
+Before inviting testers, add each family member's normalized email to Supabase:
+
+```sql
+insert into public.allowed_family_emails (email, display_label)
+values
+  ('name@example.com', 'Name')
+on conflict (email) do update
+set display_label = excluded.display_label,
+    is_active = true;
+```
+
+To remove access without deleting history:
+
+```sql
+update public.allowed_family_emails
+set is_active = false
+where email = 'name@example.com';
+```
+
+After applying migrations, enable the Supabase Auth Hook in the dashboard:
+
+1. Open Authentication settings for the production Supabase project.
+2. Configure a `Before User Created` hook.
+3. Select the Postgres function `public.hook_allow_family_signup`.
+4. Save the hook before sending TestFlight invites.
+
+The database RLS policies and Edge Functions also call `public.is_current_user_family_allowed()`, so a deactivated family email loses data and AI endpoint access after their session refreshes.
+
+Release checklist:
+
+- Enroll in the Apple Developer Program.
+- Create the App Store Connect app for bundle ID `app.velora.ios`.
+- Enable HealthKit for the app identifier.
+- Archive from Xcode with production `Config/Local.xcconfig` values.
+- Upload to App Store Connect and invite family members through private TestFlight email invites.
+- Avoid public TestFlight links for the family beta.

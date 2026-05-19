@@ -184,7 +184,7 @@ create table public.coach_snapshots (
 create table public.coach_cards (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  snapshot_id uuid not null references public.coach_snapshots(id) on delete cascade,
+  snapshot_id uuid not null references public.coach_snapshots(id) on update cascade on delete cascade,
   card_type public.coach_card_type not null,
   title text not null,
   summary text not null,
@@ -245,6 +245,19 @@ create table public.workout_logs (
   )
 );
 
+create table public.allowed_family_emails (
+  email text primary key,
+  display_label text not null default '',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint allowed_family_emails_normalized_email check (
+    email = lower(btrim(email))
+    and email <> ''
+    and position('@' in email) > 1
+  )
+);
+
 alter table public.ai_context_states
   add constraint ai_context_states_last_snapshot_fk
   foreign key (last_coach_snapshot_id)
@@ -302,6 +315,67 @@ create trigger workout_logs_set_updated_at
 before update on public.workout_logs
 for each row execute function public.set_updated_at();
 
+create trigger allowed_family_emails_set_updated_at
+before update on public.allowed_family_emails
+for each row execute function public.set_updated_at();
+
+create or replace function public.is_family_email_allowed(email_to_check text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.allowed_family_emails allowed
+    where allowed.email = lower(btrim(email_to_check))
+      and allowed.is_active
+  );
+$$;
+
+create or replace function public.is_current_user_family_allowed()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.is_family_email_allowed(auth.jwt() ->> 'email');
+$$;
+
+create or replace function public.hook_allow_family_signup(event jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  requested_email text;
+begin
+  requested_email := lower(btrim(event -> 'user' ->> 'email'));
+
+  if requested_email is null or requested_email = '' or not public.is_family_email_allowed(requested_email) then
+    return jsonb_build_object(
+      'error', jsonb_build_object(
+        'http_code', 403,
+        'message', 'This email is not on the Velora family invite list.'
+      )
+    );
+  end if;
+
+  return '{}'::jsonb;
+end;
+$$;
+
+revoke all on function public.is_family_email_allowed(text) from public, anon, authenticated;
+grant execute on function public.is_family_email_allowed(text) to supabase_auth_admin;
+revoke all on function public.is_current_user_family_allowed() from public, anon;
+grant execute on function public.is_current_user_family_allowed() to authenticated;
+revoke all on function public.hook_allow_family_signup(jsonb) from public, anon, authenticated;
+grant execute on function public.hook_allow_family_signup(jsonb) to supabase_auth_admin;
+
 alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.important_notes enable row level security;
@@ -314,44 +388,45 @@ alter table public.coach_cards enable row level security;
 alter table public.diet_coach_results enable row level security;
 alter table public.workout_coach_results enable row level security;
 alter table public.workout_logs enable row level security;
+alter table public.allowed_family_emails enable row level security;
 
 create policy "Users can read their profile"
 on public.profiles for select
-using (auth.uid() = id);
+using (public.is_current_user_family_allowed() and auth.uid() = id);
 
 create policy "Users can insert their profile"
 on public.profiles for insert
-with check (auth.uid() = id);
+with check (public.is_current_user_family_allowed() and auth.uid() = id);
 
 create policy "Users can update their profile"
 on public.profiles for update
-using (auth.uid() = id)
-with check (auth.uid() = id);
+using (public.is_current_user_family_allowed() and auth.uid() = id)
+with check (public.is_current_user_family_allowed() and auth.uid() = id);
 
 create policy "Users can manage their settings"
 on public.user_settings for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their important notes"
 on public.important_notes for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their AI context state"
 on public.ai_context_states for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their coach memory"
 on public.coach_memory for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their meal records"
 on public.meal_records for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 insert into storage.buckets (id, name, public)
 values ('meal-photos', 'meal-photos', false)
@@ -360,40 +435,42 @@ on conflict (id) do nothing;
 create policy "Users can manage their meal photos"
 on storage.objects for all
 using (
-  bucket_id = 'meal-photos'
+  public.is_current_user_family_allowed()
+  and bucket_id = 'meal-photos'
   and auth.uid()::text = (storage.foldername(name))[1]
 )
 with check (
-  bucket_id = 'meal-photos'
+  public.is_current_user_family_allowed()
+  and bucket_id = 'meal-photos'
   and auth.uid()::text = (storage.foldername(name))[1]
 );
 
 create policy "Users can manage their check ins"
 on public.check_ins for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their coach snapshots"
 on public.coach_snapshots for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their coach cards"
 on public.coach_cards for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their diet coach results"
 on public.diet_coach_results for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their workout coach results"
 on public.workout_coach_results for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their workout logs"
 on public.workout_logs for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);

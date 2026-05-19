@@ -40,13 +40,17 @@ final class CoachSnapshotSyncService: CoachSnapshotSyncing {
     }
 
     func saveSnapshot(_ snapshot: CoachSnapshot, coachMemory: CoachMemorySummary?) async throws {
+        let snapshotDate = dateKey(for: snapshot.snapshotDate)
+        let existingSnapshotId = try await fetchSnapshotId(for: snapshot.userId, snapshotDate: snapshotDate)
+        let snapshotId = existingSnapshotId ?? snapshot.id
         let snapshotRow = CoachSnapshotRow(
             snapshot: snapshot,
-            snapshotDate: dateKey(for: snapshot.snapshotDate),
+            id: snapshotId,
+            snapshotDate: snapshotDate,
             coachMemory: coachMemory
         )
         let cardRows = snapshot.cards.enumerated().map { index, card in
-            CoachCardRow(userId: snapshot.userId, snapshotId: snapshot.id, card: card, sortOrder: index)
+            CoachCardRow(userId: snapshot.userId, snapshotId: snapshotId, card: card, sortOrder: index)
         }
 
         try await client
@@ -57,7 +61,7 @@ final class CoachSnapshotSyncService: CoachSnapshotSyncing {
         try await client
             .from("coach_cards")
             .delete()
-            .eq("snapshot_id", value: snapshot.id.uuidString)
+            .eq("snapshot_id", value: snapshotId.uuidString)
             .execute()
 
         guard !cardRows.isEmpty else {
@@ -68,6 +72,19 @@ final class CoachSnapshotSyncService: CoachSnapshotSyncing {
             .from("coach_cards")
             .insert(cardRows)
             .execute()
+    }
+
+    private func fetchSnapshotId(for userId: UUID, snapshotDate: String) async throws -> UUID? {
+        let snapshotRows: [CoachSnapshotIdRow] = try await client
+            .from("coach_snapshots")
+            .select("id")
+            .eq("user_id", value: userId.uuidString)
+            .eq("snapshot_date", value: snapshotDate)
+            .limit(1)
+            .execute()
+            .value
+
+        return snapshotRows.first?.id
     }
 
     private func dateKey(for date: Date) -> String {
@@ -98,8 +115,8 @@ private struct CoachSnapshotRow: Codable {
         case createdAt = "created_at"
     }
 
-    init(snapshot: CoachSnapshot, snapshotDate: String, coachMemory: CoachMemorySummary?) {
-        id = snapshot.id
+    init(snapshot: CoachSnapshot, id: UUID, snapshotDate: String, coachMemory: CoachMemorySummary?) {
+        self.id = id
         userId = snapshot.userId
         self.snapshotDate = snapshotDate
         healthSnapshot = snapshot.healthSnapshot
@@ -133,6 +150,10 @@ private struct CoachSnapshotRow: Codable {
 
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) ?? .now
     }
+}
+
+private struct CoachSnapshotIdRow: Decodable {
+    var id: UUID
 }
 
 private struct CoachSnapshotContext: Codable {
