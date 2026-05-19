@@ -28,6 +28,12 @@ struct OnboardingView: View {
     @State private var isAuthenticating = false
     @State private var authMessage: String?
     @State private var pendingProfileUser: AuthenticatedUser?
+    @State private var failedAuthAttemptCount = 0
+    @State private var authCooldownEndsAt: Date?
+    @State private var authCooldownRemainingSeconds = 0
+
+    private let maxFailedAuthAttempts = 3
+    private let authCooldownDurationSeconds = 30
 
     var body: some View {
         NavigationStack {
@@ -42,6 +48,9 @@ struct OnboardingView: View {
                 .padding(.vertical, 30)
             }
             .background(BrandBackground())
+        }
+        .task(id: authCooldownEndsAt) {
+            await updateAuthCooldownCountdown()
         }
     }
 
@@ -73,9 +82,9 @@ struct OnboardingView: View {
     private var headerSubtitle: String {
         switch authMode {
         case .register:
-            "Family beta access is invite-only. Use the email that was added to the Velora family list."
+            "Connect your health data, track meals with confidence, and receive daily guidance shaped around your life."
         case .signIn:
-            "Sign in with your invited family account to continue your calm daily wellness guidance."
+            "Sign in to continue your calm daily wellness guidance."
         }
     }
 
@@ -397,6 +406,10 @@ struct OnboardingView: View {
     }
 
     private var primaryButtonTitle: String {
+        if isAuthSubmissionStep && isAuthCooldownActive {
+            return "Try again in \(authCooldownRemainingSeconds)s"
+        }
+
         if authMode == .signIn {
             return "Sign In"
         }
@@ -413,6 +426,10 @@ struct OnboardingView: View {
             return false
         }
 
+        if isAuthSubmissionStep && isAuthCooldownActive {
+            return false
+        }
+
         if authMode == .signIn {
             return !email.isEmpty && !password.isEmpty
         }
@@ -425,7 +442,23 @@ struct OnboardingView: View {
         }
     }
 
+    private var isAuthSubmissionStep: Bool {
+        authMode == .signIn || currentStep == .review
+    }
+
+    private var isAuthCooldownActive: Bool {
+        guard let authCooldownEndsAt else {
+            return false
+        }
+
+        return authCooldownEndsAt > .now
+    }
+
     private func primaryAction() {
+        guard !(isAuthSubmissionStep && isAuthCooldownActive) else {
+            return
+        }
+
         if authMode == .signIn || currentStep == .review {
             Task {
                 await authenticateAndContinue()
@@ -493,6 +526,7 @@ struct OnboardingView: View {
 
             guard !user.requiresEmailConfirmation else {
                 authMessage = "Check your email to confirm your Velora account, then sign in."
+                resetAuthCooldown()
                 return
             }
 
@@ -508,6 +542,7 @@ struct OnboardingView: View {
 
                 profile.importantNotes = try await importantNotesSyncService.fetchActiveNotes(for: user.id)
                 appState.completeOnboarding(with: profile, user: user)
+                resetAuthCooldown()
                 return
             }
 
@@ -546,8 +581,52 @@ struct OnboardingView: View {
             try await aiContextSyncService.upsertContext(for: profile)
             appState.completeOnboarding(with: profile, user: pendingProfileUser ?? user)
             pendingProfileUser = nil
+            resetAuthCooldown()
         } catch {
-            authMessage = userFacingAuthMessage(for: error)
+            let didStartCooldown = recordFailedAuthAttempt()
+            if !didStartCooldown {
+                authMessage = userFacingAuthMessage(for: error)
+            }
+        }
+    }
+
+    private func recordFailedAuthAttempt() -> Bool {
+        failedAuthAttemptCount += 1
+
+        guard failedAuthAttemptCount >= maxFailedAuthAttempts else {
+            return false
+        }
+
+        let remainingSeconds = authCooldownDurationSeconds
+        authCooldownRemainingSeconds = remainingSeconds
+        authCooldownEndsAt = Date().addingTimeInterval(TimeInterval(remainingSeconds))
+        authMessage = "Too many attempts. Try again in \(remainingSeconds) seconds."
+        return true
+    }
+
+    private func resetAuthCooldown() {
+        failedAuthAttemptCount = 0
+        authCooldownEndsAt = nil
+        authCooldownRemainingSeconds = 0
+    }
+
+    private func updateAuthCooldownCountdown() async {
+        while let authCooldownEndsAt {
+            let remainingSeconds = max(0, Int(ceil(authCooldownEndsAt.timeIntervalSinceNow)))
+            authCooldownRemainingSeconds = remainingSeconds
+
+            guard remainingSeconds > 0 else {
+                resetAuthCooldown()
+                return
+            }
+
+            authMessage = "Too many attempts. Try again in \(remainingSeconds) seconds."
+
+            do {
+                try await Task.sleep(for: .seconds(1))
+            } catch {
+                return
+            }
         }
     }
 
@@ -558,7 +637,7 @@ struct OnboardingView: View {
         if normalizedMessage.contains("family invite list")
             || normalizedMessage.contains("not on the velora")
             || normalizedMessage.contains("403") {
-            return "This email is not on the Velora family invite list. Ask the family admin to add it, then try again."
+            return "This email is not eligible for Velora access yet. Please use an approved account and try again."
         }
 
         return message
@@ -621,7 +700,7 @@ private enum AuthMode: String, CaseIterable, Identifiable {
     var accountTitle: String {
         switch self {
         case .register:
-            "Create your family account"
+            "Create your account"
         case .signIn:
             "Welcome back"
         }
@@ -630,9 +709,9 @@ private enum AuthMode: String, CaseIterable, Identifiable {
     var accountSubtitle: String {
         switch self {
         case .register:
-            "Only invited family emails can create a Velora account during this beta."
+            "Start with a private account, then tune Velora around your goals."
         case .signIn:
-            "Use the invited account connected to your wellness profile."
+            "Use the account connected to your wellness profile."
         }
     }
 

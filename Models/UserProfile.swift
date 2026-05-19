@@ -112,6 +112,14 @@ struct UserProfile: Identifiable, Codable, Equatable {
     static func clampedWeeklyWorkoutTarget(_ value: Int) -> Int {
         min(max(value, 1), 7)
     }
+
+    var firstName: String? {
+        displayName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .first
+            .map(String.init)
+    }
 }
 
 enum AgeRange: String, CaseIterable, Codable, Identifiable {

@@ -14,54 +14,65 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                ZStack(alignment: .bottom) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
-                            topActionArea
-                            heroCard
-                            dailyRecap
-                            healthSummary(scrollProxy: proxy)
-                            if let todayBanner {
-                                InlineStatusBanner(
-                                    title: todayBanner.title,
-                                    message: todayBanner.message,
-                                    systemImage: todayBanner.systemImage
-                                )
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                            }
-                            mealsToday
-                            coachCards
-                                .id(ScrollTarget.coachCards)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        topActionArea
+                        heroCard
+                        dailyRecap
+                        healthSummary(scrollProxy: proxy)
+                        if let todayBanner {
+                            InlineStatusBanner(
+                                title: todayBanner.title,
+                                message: todayBanner.message,
+                                systemImage: todayBanner.systemImage
+                            )
+                            .transition(.move(edge: .top).combined(with: .opacity))
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 30)
-                        .padding(.bottom, 190)
+                        mealsToday
+                        coachCards
+                            .id(ScrollTarget.coachCards)
                     }
-                    .scrollIndicators(.hidden)
-                    .refreshable {
-                        await refreshDashboard()
-                    }
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { _ in
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                    isActionCarouselCompact = true
-                                }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 30)
+                    .padding(.bottom, 28)
+                }
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    await refreshDashboard()
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { _ in
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                                isActionCarouselCompact = true
                             }
-                            .onEnded { _ in
-                                withAnimation(.spring(response: 0.32, dampingFraction: 0.86).delay(0.18)) {
-                                    isActionCarouselCompact = false
-                                }
+                        }
+                        .onEnded { _ in
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86).delay(0.18)) {
+                                isActionCarouselCompact = false
                             }
-                    )
-
+                        }
+                )
+                .safeAreaInset(edge: .bottom, spacing: 0) {
                     TodayActionCarousel(
                         selectedAction: $selectedAction,
                         isCompact: isActionCarouselCompact,
                         onTapSelected: performSelectedAction
                     )
                     .padding(.horizontal, 14)
+                    .padding(.top, 8)
                     .padding(.bottom, 12)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(0),
+                                Color(red: 0.97, green: 0.95, blue: 1.0).opacity(0.92),
+                                Color(red: 0.97, green: 0.95, blue: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                 }
                 .background(BrandBackground())
             }
@@ -116,6 +127,7 @@ struct TodayView: View {
 
     private var heroCard: some View {
         let content = TodayHeroContent.make(
+            firstName: appState.profile.firstName,
             healthState: appState.healthDataState,
             healthSnapshot: appState.healthSnapshot,
             mealRecords: appState.mealRecords,
@@ -134,6 +146,11 @@ struct TodayView: View {
                     .clipShape(Capsule())
                 Spacer()
             }
+
+            Text(content.greetingText)
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .foregroundStyle(BrandColors.violet)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(content.title)
                 .font(.system(size: 33, weight: .bold, design: .rounded))
@@ -440,6 +457,7 @@ private struct TodayBanner: Identifiable, Equatable {
 
 private struct TodayHeroContent {
     var badgeText: String
+    var greetingText: String
     var title: String
     var subtitle: String
     var statusText: String
@@ -448,14 +466,18 @@ private struct TodayHeroContent {
     var statusBackground: Color
 
     static func make(
+        firstName: String?,
         healthState: HealthDataState,
         healthSnapshot: HealthSnapshot,
         mealRecords: [MealRecord],
         latestCheckIn: CheckIn?
     ) -> TodayHeroContent {
+        let greetingText = greeting(firstName: firstName)
+
         if case .refreshing = healthState {
             return TodayHeroContent(
                 badgeText: "Syncing",
+                greetingText: greetingText,
                 title: "Refreshing\nyour day.",
                 subtitle: "Velora is pulling in your latest health context before tightening today’s guidance.",
                 statusText: healthState.heroStatusText,
@@ -468,6 +490,7 @@ private struct TodayHeroContent {
         if let latestCheckIn, latestCheckIn.sorenessLevel >= 4 {
             return TodayHeroContent(
                 badgeText: "Recovery",
+                greetingText: greetingText,
                 title: "Protect recovery\ntoday.",
                 subtitle: "Soreness is high, so keep movement clean and let meals support repair.",
                 statusText: latestCheckIn.summaryText,
@@ -480,6 +503,7 @@ private struct TodayHeroContent {
         if let latestCheckIn, latestCheckIn.energyLevel <= 2 {
             return TodayHeroContent(
                 badgeText: "Readiness",
+                greetingText: greetingText,
                 title: "Keep the effort\nmeasured.",
                 subtitle: "Energy is running low, so today’s useful move is steady food and a realistic workout window.",
                 statusText: latestCheckIn.summaryText,
@@ -492,6 +516,7 @@ private struct TodayHeroContent {
         if let sleepHours = healthSnapshot.sleepHours, sleepHours < 6.5 {
             return TodayHeroContent(
                 badgeText: "Sleep",
+                greetingText: greetingText,
                 title: "Go easier,\nrecover better.",
                 subtitle: "Sleep looks light, so Velora will favor simple meals and lower-pressure movement.",
                 statusText: "\(sleepHours.formatted(.number.precision(.fractionLength(1)))) hr sleep synced",
@@ -504,6 +529,7 @@ private struct TodayHeroContent {
         if healthSnapshot.exerciseMinutes >= 30 || healthSnapshot.steps >= 8_000 {
             return TodayHeroContent(
                 badgeText: "Momentum",
+                greetingText: greetingText,
                 title: "You’ve got\nmomentum.",
                 subtitle: "Activity is already moving, so the rest of today can focus on staying fueled and steady.",
                 statusText: "\(healthSnapshot.steps.formatted()) steps, \(healthSnapshot.exerciseMinutes) min exercise",
@@ -517,6 +543,7 @@ private struct TodayHeroContent {
             let totals = mealRecords.dietaryTotals
             return TodayHeroContent(
                 badgeText: "Meals",
+                greetingText: greetingText,
                 title: "Food context\nis clearer.",
                 subtitle: "You have real meal data today, so Velora can make the next suggestion less generic.",
                 statusText: "\(mealRecords.count) saved meals, \(Int(totals.proteinG))g protein",
@@ -528,6 +555,7 @@ private struct TodayHeroContent {
 
         return TodayHeroContent(
             badgeText: "Today",
+            greetingText: greetingText,
             title: "Your wellness,\nclearer today.",
             subtitle: healthState.canGenerateCoach
                 ? "Start with one real signal: a meal, a readiness check, or a short movement block."
@@ -537,6 +565,26 @@ private struct TodayHeroContent {
             statusTint: healthState.heroTint,
             statusBackground: healthState.heroBackground
         )
+    }
+
+    private static func greeting(firstName: String?, date: Date = .now, calendar: Calendar = .current) -> String {
+        let hour = calendar.component(.hour, from: date)
+        let baseGreeting: String
+
+        switch hour {
+        case 5..<12:
+            baseGreeting = "Good morning"
+        case 12..<18:
+            baseGreeting = "Good afternoon"
+        default:
+            baseGreeting = "Good evening"
+        }
+
+        guard let firstName, !firstName.isEmpty else {
+            return baseGreeting
+        }
+
+        return "\(baseGreeting), \(firstName)"
     }
 }
 

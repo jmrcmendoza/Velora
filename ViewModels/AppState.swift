@@ -587,6 +587,8 @@ final class AppState: ObservableObject {
             return
         }
 
+        let previousCoachSyncStatus = coachSyncStatus
+
         do {
             coachSyncStatus = "Loading daily coaching"
             let coachService = try coachServiceFactory()
@@ -601,7 +603,7 @@ final class AppState: ObservableObject {
             coachCards = generation.cards
             coachSyncStatus = "Daily coaching updated"
         } catch {
-            coachSyncStatus = error.localizedDescription
+            coachSyncStatus = Self.isCancellation(error) ? previousCoachSyncStatus : error.localizedDescription
         }
     }
 
@@ -630,6 +632,17 @@ final class AppState: ObservableObject {
         healthSnapshot = .placeholder
         healthTrends = .placeholder
         healthDataState = .sample
+    }
+}
+
+private extension AppState {
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 }
 
