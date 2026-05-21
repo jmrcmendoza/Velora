@@ -54,6 +54,68 @@ final class MealRecordSyncService: MealRecordSyncing {
     }
 }
 
+final class MealDetailTemplateSyncService: MealDetailTemplateSyncing {
+    private let client: SupabaseClient
+
+    init(supabaseService: SupabaseService) {
+        client = supabaseService.client
+    }
+
+    convenience init() throws {
+        try self.init(supabaseService: SupabaseService())
+    }
+
+    func fetchTemplates(for userId: UUID, limit: Int) async throws -> [MealDetailTemplate] {
+        let rows: [MealDetailTemplateRow] = try await client
+            .from("meal_detail_templates")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .order("last_used_at", ascending: false)
+            .order("use_count", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+
+        return rows.map(\.template)
+    }
+
+    func upsertTemplate(title: String, details: String, sourceMealRecordId: UUID?, for userId: UUID) async throws -> MealDetailTemplate {
+        let trimmedDetails = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedTitle = MealDetailTemplate.normalizedTitle(for: trimmedTitle)
+        let now = Date()
+
+        let existingRows: [MealDetailTemplateRow] = try await client
+            .from("meal_detail_templates")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .eq("normalized_title", value: normalizedTitle)
+            .limit(1)
+            .execute()
+            .value
+
+        let existing = existingRows.first
+        let row = MealDetailTemplateRow(
+            id: existing?.id ?? UUID(),
+            userId: userId,
+            title: trimmedTitle,
+            normalizedTitle: normalizedTitle,
+            details: trimmedDetails,
+            useCount: (existing?.useCount ?? 0) + 1,
+            lastUsedAt: now,
+            sourceMealRecordId: sourceMealRecordId,
+            createdAt: existing?.createdAt ?? now
+        )
+
+        try await client
+            .from("meal_detail_templates")
+            .upsert(row, onConflict: "user_id,normalized_title")
+            .execute()
+
+        return row.template
+    }
+}
+
 final class MealPhotoStorageService: MealPhotoStoring {
     private let client: SupabaseClient
     private let bucketName: String
@@ -81,6 +143,42 @@ final class MealPhotoStorageService: MealPhotoStoring {
         try await client.storage
             .from(bucketName)
             .download(path: storagePath)
+    }
+}
+
+private struct MealDetailTemplateRow: Codable {
+    var id: UUID
+    var userId: UUID
+    var title: String
+    var normalizedTitle: String
+    var details: String
+    var useCount: Int
+    var lastUsedAt: Date
+    var sourceMealRecordId: UUID?
+    var createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case title
+        case normalizedTitle = "normalized_title"
+        case details
+        case useCount = "use_count"
+        case lastUsedAt = "last_used_at"
+        case sourceMealRecordId = "source_meal_record_id"
+        case createdAt = "created_at"
+    }
+
+    var template: MealDetailTemplate {
+        MealDetailTemplate(
+            id: id,
+            title: title,
+            normalizedTitle: normalizedTitle,
+            details: details,
+            useCount: useCount,
+            lastUsedAt: lastUsedAt,
+            sourceMealRecordId: sourceMealRecordId
+        )
     }
 }
 

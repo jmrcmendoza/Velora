@@ -94,6 +94,51 @@ struct MealRecord: Identifiable, Codable, Equatable {
     }
 }
 
+struct MealDetailTemplate: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var normalizedTitle: String
+    var details: String
+    var useCount: Int
+    var lastUsedAt: Date
+    var sourceMealRecordId: UUID?
+
+    var previewText: String {
+        details
+            .split(whereSeparator: \.isNewline)
+            .first
+            .map(String.init) ?? details
+    }
+
+    static func normalizedTitle(for title: String) -> String {
+        title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    static func title(for mealName: String, details: String) -> String {
+        let trimmedMealName = mealName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedMealName.isEmpty && Self.normalizedTitle(for: trimmedMealName) != "meal" {
+            return trimmedMealName
+        }
+
+        let detailTitle = details
+            .split(whereSeparator: \.isNewline)
+            .first
+            .map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        if detailTitle.count > 72 {
+            return String(detailTitle.prefix(72)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return detailTitle.isEmpty ? "Meal" : detailTitle
+    }
+}
+
 enum HealthKitWriteStatus: String, Codable {
     case notRequested
     case pendingReview

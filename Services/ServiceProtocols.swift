@@ -39,6 +39,11 @@ protocol MealRecordSyncing {
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws
 }
 
+protocol MealDetailTemplateSyncing {
+    func fetchTemplates(for userId: UUID, limit: Int) async throws -> [MealDetailTemplate]
+    func upsertTemplate(title: String, details: String, sourceMealRecordId: UUID?, for userId: UUID) async throws -> MealDetailTemplate
+}
+
 protocol MealPhotoStoring {
     func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String
     func downloadMealPhoto(storagePath: String) async throws -> Data

@@ -197,6 +197,9 @@ struct MealReviewView: View {
             }
             .onAppear {
                 shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
+                Task {
+                    await appState.refreshMealDetailTemplates()
+                }
             }
             .onChange(of: appState.isMealAppleHealthWritebackEnabled) { _, newValue in
                 shouldWriteToAppleHealth = newValue
@@ -239,17 +242,78 @@ struct MealReviewView: View {
 
     private var detailsEditor: some View {
         SectionPanel(title: "Meal details", subtitle: "Add anything you know so Velora can estimate more accurately.") {
-            TextEditor(text: $mealDetails)
-                .frame(minHeight: 150)
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .background(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
-                )
+            VStack(alignment: .leading, spacing: 12) {
+                if estimate == nil && !visibleMealDetailTemplates.isEmpty {
+                    mealDetailSuggestions
+                }
+
+                TextEditor(text: $mealDetails)
+                    .frame(minHeight: 150)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(BrandColors.sage.opacity(0.7), lineWidth: 1)
+                    )
+            }
         }
+    }
+
+    private var mealDetailSuggestions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Suggestions")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+
+            FlowLayout(spacing: 8, rowSpacing: 8) {
+                ForEach(visibleMealDetailTemplates) { template in
+                    Button {
+                        mealDetails = template.details
+                        AppHaptics.success()
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "text.badge.plus")
+                                .font(.caption2.weight(.bold))
+                            Text(template.title)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                        }
+                        .foregroundStyle(BrandColors.evergreen)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .background(BrandColors.sage.opacity(0.34))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Use \(template.title) meal details")
+                }
+            }
+        }
+    }
+
+    private var visibleMealDetailTemplates: [MealDetailTemplate] {
+        let query = MealDetailTemplate.normalizedTitle(for: mealDetails)
+        let templates = appState.mealDetailTemplates.filter { template in
+            guard !query.isEmpty else {
+                return true
+            }
+
+            return template.normalizedTitle.contains(query)
+                || template.details.lowercased().contains(query)
+        }
+
+        return templates
+            .sorted {
+                if $0.lastUsedAt != $1.lastUsedAt {
+                    return $0.lastUsedAt > $1.lastUsedAt
+                }
+                return $0.useCount > $1.useCount
+            }
+            .prefix(5)
+            .map { $0 }
     }
 
     private func nutritionReview(estimate: MealEstimateResult) -> some View {
@@ -391,6 +455,7 @@ struct MealReviewView: View {
                 imageData: imageData,
                 estimate: estimate,
                 reviewedValues: reviewedValues,
+                mealDetails: mealDetails,
                 writeToAppleHealth: writeToAppleHealth ?? shouldWriteToAppleHealth
             )
             if shouldWriteToAppleHealth && !result.didSaveToAppleHealth {

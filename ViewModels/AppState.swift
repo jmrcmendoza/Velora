@@ -14,6 +14,7 @@ final class AppState: ObservableObject {
     @Published var coachSyncStatus = "Daily coaching ready"
     @Published var coachCards = CoachCard.placeholderCards
     @Published var mealRecords: [MealRecord] = []
+    @Published var mealDetailTemplates: [MealDetailTemplate] = []
     @Published var mealSyncStatus = "Meals ready"
     @Published var latestCheckIn: CheckIn?
     @Published var checkInSyncStatus = "Workout context ready"
@@ -30,6 +31,7 @@ final class AppState: ObservableObject {
     private let coachServiceFactory: () throws -> CoachServicing
     private let profileSyncFactory: () throws -> ProfileSyncing
     private let mealRecordSyncFactory: () throws -> MealRecordSyncing
+    private let mealDetailTemplateSyncFactory: () throws -> MealDetailTemplateSyncing
     private let mealPhotoStorageFactory: () throws -> MealPhotoStoring
     private let mealEstimatingFactory: () throws -> MealEstimating
     private let aiContextSyncFactory: () throws -> AIContextSyncing
@@ -46,6 +48,7 @@ final class AppState: ObservableObject {
         coachServiceFactory: @escaping () throws -> CoachServicing = { try DailyCoachService() },
         profileSyncFactory: @escaping () throws -> ProfileSyncing = { try ProfileSyncService() },
         mealRecordSyncFactory: @escaping () throws -> MealRecordSyncing = { try MealRecordSyncService() },
+        mealDetailTemplateSyncFactory: @escaping () throws -> MealDetailTemplateSyncing = { try MealDetailTemplateSyncService() },
         mealPhotoStorageFactory: @escaping () throws -> MealPhotoStoring = { try MealPhotoStorageService() },
         mealEstimatingFactory: @escaping () throws -> MealEstimating = { try EdgeMealEstimationService() },
         aiContextSyncFactory: @escaping () throws -> AIContextSyncing = { try AIContextSyncService() },
@@ -61,6 +64,7 @@ final class AppState: ObservableObject {
         self.coachServiceFactory = coachServiceFactory
         self.profileSyncFactory = profileSyncFactory
         self.mealRecordSyncFactory = mealRecordSyncFactory
+        self.mealDetailTemplateSyncFactory = mealDetailTemplateSyncFactory
         self.mealPhotoStorageFactory = mealPhotoStorageFactory
         self.mealEstimatingFactory = mealEstimatingFactory
         self.aiContextSyncFactory = aiContextSyncFactory
@@ -218,6 +222,24 @@ final class AppState: ObservableObject {
         }
     }
 
+    func refreshMealDetailTemplates() async {
+        guard let authenticatedUser else {
+            return
+        }
+
+        guard userSettings?.syncEnabled != false else {
+            mealDetailTemplates = []
+            return
+        }
+
+        do {
+            let sync = try mealDetailTemplateSyncFactory()
+            mealDetailTemplates = try await sync.fetchTemplates(for: authenticatedUser.id, limit: 24)
+        } catch {
+            mealDetailTemplates = []
+        }
+    }
+
     func saveMeal(_ meal: MealRecord) async throws {
         guard let authenticatedUser else {
             return
@@ -245,6 +267,7 @@ final class AppState: ObservableObject {
         imageData: Data,
         estimate: MealEstimateResult,
         reviewedValues: MealEstimateResult,
+        mealDetails: String,
         writeToAppleHealth: Bool
     ) async throws -> MealSaveResult {
         guard let authenticatedUser else {
@@ -282,6 +305,7 @@ final class AppState: ObservableObject {
         }
 
         try await saveMeal(meal)
+        await saveMealDetailTemplateIfNeeded(meal: meal, details: mealDetails)
 
         if let healthWritebackError {
             let message = healthWritebackError.localizedDescription
@@ -367,6 +391,49 @@ final class AppState: ObservableObject {
     private func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String {
         let storage = try mealPhotoStorageFactory()
         return try await storage.uploadMealPhoto(imageData, mealId: mealId, userId: userId, capturedAt: capturedAt)
+    }
+
+    private func saveMealDetailTemplateIfNeeded(meal: MealRecord, details: String) async {
+        guard let authenticatedUser, userSettings?.syncEnabled != false else {
+            return
+        }
+
+        let trimmedDetails = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedDetails.isEmpty else {
+            return
+        }
+
+        let title = MealDetailTemplate.title(
+            for: meal.finalUserEditedValues.mealName,
+            details: trimmedDetails
+        )
+
+        do {
+            let sync = try mealDetailTemplateSyncFactory()
+            let template = try await sync.upsertTemplate(
+                title: title,
+                details: trimmedDetails,
+                sourceMealRecordId: meal.id,
+                for: authenticatedUser.id
+            )
+            mergeMealDetailTemplate(template)
+        } catch {
+            mealSyncStatus = "Meal saved. Suggestions will finish syncing later."
+        }
+    }
+
+    private func mergeMealDetailTemplate(_ template: MealDetailTemplate) {
+        mealDetailTemplates.removeAll { $0.id == template.id || $0.normalizedTitle == template.normalizedTitle }
+        mealDetailTemplates.insert(template, at: 0)
+        mealDetailTemplates = mealDetailTemplates
+            .sorted {
+                if $0.lastUsedAt != $1.lastUsedAt {
+                    return $0.lastUsedAt > $1.lastUsedAt
+                }
+                return $0.useCount > $1.useCount
+            }
+            .prefix(24)
+            .map { $0 }
     }
 
     private func hydrateMealPhotos(_ meals: [MealRecord]) async -> [MealRecord] {

@@ -156,6 +156,23 @@ create table public.meal_records (
   updated_at timestamptz not null default now()
 );
 
+create table public.meal_detail_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null default '',
+  normalized_title text not null default '',
+  details text not null default '',
+  use_count integer not null default 1 check (use_count >= 1),
+  last_used_at timestamptz not null default now(),
+  source_meal_record_id uuid references public.meal_records(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, normalized_title),
+  constraint meal_detail_templates_title_not_blank check (btrim(title) <> ''),
+  constraint meal_detail_templates_normalized_title_not_blank check (btrim(normalized_title) <> ''),
+  constraint meal_detail_templates_details_not_blank check (btrim(details) <> '')
+);
+
 create table public.check_ins (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -267,6 +284,7 @@ alter table public.ai_context_states
 create index important_notes_user_id_idx on public.important_notes(user_id);
 create index important_notes_active_idx on public.important_notes(user_id, is_active);
 create index meal_records_user_captured_idx on public.meal_records(user_id, captured_at desc);
+create index meal_detail_templates_user_recent_idx on public.meal_detail_templates(user_id, last_used_at desc, use_count desc);
 create index check_ins_user_checked_in_idx on public.check_ins(user_id, checked_in_at desc);
 create index coach_snapshots_user_date_idx on public.coach_snapshots(user_id, snapshot_date desc);
 create index coach_cards_snapshot_idx on public.coach_cards(snapshot_id, sort_order);
@@ -297,6 +315,10 @@ for each row execute function public.set_updated_at();
 
 create trigger meal_records_set_updated_at
 before update on public.meal_records
+for each row execute function public.set_updated_at();
+
+create trigger meal_detail_templates_set_updated_at
+before update on public.meal_detail_templates
 for each row execute function public.set_updated_at();
 
 create trigger check_ins_set_updated_at
@@ -382,6 +404,7 @@ alter table public.important_notes enable row level security;
 alter table public.ai_context_states enable row level security;
 alter table public.coach_memory enable row level security;
 alter table public.meal_records enable row level security;
+alter table public.meal_detail_templates enable row level security;
 alter table public.check_ins enable row level security;
 alter table public.coach_snapshots enable row level security;
 alter table public.coach_cards enable row level security;
@@ -425,6 +448,11 @@ with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
 create policy "Users can manage their meal records"
 on public.meal_records for all
+using (public.is_current_user_family_allowed() and auth.uid() = user_id)
+with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
+
+create policy "Users can manage their meal detail templates"
+on public.meal_detail_templates for all
 using (public.is_current_user_family_allowed() and auth.uid() = user_id)
 with check (public.is_current_user_family_allowed() and auth.uid() = user_id);
 
