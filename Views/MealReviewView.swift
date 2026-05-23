@@ -85,6 +85,7 @@ struct MealReviewView: View {
     @State private var isEstimating = false
     @State private var isNutritionReviewHighlighted = false
     @State private var shouldScrollToMealError = false
+    @State private var isShowingMealTemplateBrowser = false
     @State private var pendingDiscardAction: MealDiscardAction?
 
     var body: some View {
@@ -195,6 +196,15 @@ struct MealReviewView: View {
             } message: { _ in
                 Text("Your generated estimate and reviewed values will be lost.")
             }
+            .sheet(isPresented: $isShowingMealTemplateBrowser) {
+                MealDetailTemplateBrowserSheet(
+                    templates: browsableMealDetailTemplates,
+                    isFiltering: !MealDetailTemplate.normalizedTitle(for: mealDetails).isEmpty
+                ) { template in
+                    applyMealDetailTemplate(template)
+                    isShowingMealTemplateBrowser = false
+                }
+            }
             .onAppear {
                 shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
                 Task {
@@ -263,38 +273,50 @@ struct MealReviewView: View {
 
     private var mealDetailSuggestions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Suggestions")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+            HStack {
+                Text("Suggestions")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.62))
 
-            FlowLayout(spacing: 8, rowSpacing: 8) {
-                ForEach(visibleMealDetailTemplates) { template in
-                    Button {
-                        mealDetails = template.details
-                        AppHaptics.success()
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "text.badge.plus")
-                                .font(.caption2.weight(.bold))
-                            Text(template.title)
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                        }
-                        .foregroundStyle(BrandColors.evergreen)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .background(BrandColors.sage.opacity(0.34))
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Use \(template.title) meal details")
+                Spacer()
+
+                Button {
+                    isShowingMealTemplateBrowser = true
+                } label: {
+                    Label("All", systemImage: "list.bullet")
+                        .font(.caption.weight(.semibold))
+                        .labelStyle(.titleAndIcon)
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(BrandColors.violet)
+                .accessibilityLabel("Browse all meal suggestions")
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(visibleMealDetailTemplates) { template in
+                        mealDetailSuggestionButton(template)
+                    }
+                }
+                .padding(.vertical, 1)
             }
         }
     }
 
     private var visibleMealDetailTemplates: [MealDetailTemplate] {
+        guard let mostRecent = appState.mealDetailTemplates.max(by: mealDetailTemplateRecentComparator) else {
+            return []
+        }
+
+        let mostUsed = appState.mealDetailTemplates
+            .filter { $0.id != mostRecent.id }
+            .sorted(by: mealDetailTemplateUseComparator)
+            .prefix(3)
+
+        return [mostRecent] + mostUsed
+    }
+
+    private var browsableMealDetailTemplates: [MealDetailTemplate] {
         let query = MealDetailTemplate.normalizedTitle(for: mealDetails)
         let templates = appState.mealDetailTemplates.filter { template in
             guard !query.isEmpty else {
@@ -312,8 +334,49 @@ struct MealReviewView: View {
                 }
                 return $0.useCount > $1.useCount
             }
-            .prefix(5)
             .map { $0 }
+    }
+
+    private func mealDetailSuggestionButton(_ template: MealDetailTemplate) -> some View {
+        Button {
+            applyMealDetailTemplate(template)
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "text.badge.plus")
+                    .font(.caption2.weight(.bold))
+                Text(template.title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .foregroundStyle(BrandColors.evergreen)
+            .frame(maxWidth: 180, alignment: .leading)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(BrandColors.sage.opacity(0.34))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Use \(template.title) meal details")
+    }
+
+    private func applyMealDetailTemplate(_ template: MealDetailTemplate) {
+        mealDetails = template.details
+        AppHaptics.success()
+    }
+
+    private func mealDetailTemplateRecentComparator(_ lhs: MealDetailTemplate, _ rhs: MealDetailTemplate) -> Bool {
+        if lhs.lastUsedAt != rhs.lastUsedAt {
+            return lhs.lastUsedAt < rhs.lastUsedAt
+        }
+        return lhs.useCount < rhs.useCount
+    }
+
+    private func mealDetailTemplateUseComparator(_ lhs: MealDetailTemplate, _ rhs: MealDetailTemplate) -> Bool {
+        if lhs.useCount != rhs.useCount {
+            return lhs.useCount > rhs.useCount
+        }
+        return lhs.lastUsedAt > rhs.lastUsedAt
     }
 
     private func nutritionReview(estimate: MealEstimateResult) -> some View {
@@ -602,6 +665,105 @@ private struct MealEstimateConfidenceView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(confidence.tint.opacity(0.28), lineWidth: 1)
         )
+    }
+}
+
+private struct MealDetailTemplateBrowserSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var templates: [MealDetailTemplate]
+    var isFiltering: Bool
+    var onSelect: (MealDetailTemplate) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if templates.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "fork.knife.circle")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(BrandColors.violet)
+
+                        Text(isFiltering ? "No matching meals" : "No saved suggestions yet")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(BrandColors.charcoal)
+
+                        Text(isFiltering ? "Try a shorter detail or clear the text box." : "Saved meal details will appear here after you review a meal.")
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(BrandBackground())
+                } else {
+                    List {
+                        ForEach(templates) { template in
+                            Button {
+                                onSelect(template)
+                            } label: {
+                                MealDetailTemplateRow(template: template)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Use \(template.title) meal details")
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(BrandBackground())
+                }
+            }
+            .navigationTitle("Meal Suggestions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundStyle(BrandColors.evergreen)
+                }
+            }
+        }
+    }
+}
+
+private struct MealDetailTemplateRow: View {
+    var template: MealDetailTemplate
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "text.badge.plus")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(BrandColors.violet)
+                .frame(width: 28, height: 28)
+                .background(BrandColors.sage.opacity(0.32))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(template.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.charcoal)
+                    .lineLimit(1)
+
+                Text(template.previewText)
+                    .font(.footnote)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.66))
+                    .lineLimit(2)
+
+                Text(metadataText)
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.5))
+            }
+
+            Spacer(minLength: 8)
+        }
+        .padding(.vertical, 7)
+    }
+
+    private var metadataText: String {
+        let useText = template.useCount == 1 ? "Used once" : "Used \(template.useCount) times"
+        let dateText = template.lastUsedAt.formatted(date: .abbreviated, time: .omitted)
+        return "\(useText) - \(dateText)"
     }
 }
 

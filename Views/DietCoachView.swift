@@ -164,6 +164,8 @@ private struct DietCoachInsightCard: View {
                     Text(insight.title)
                         .font(.headline)
                         .foregroundStyle(BrandColors.charcoal)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(insight.summary)
                         .font(.subheadline)
@@ -171,7 +173,10 @@ private struct DietCoachInsightCard: View {
                         .foregroundStyle(BrandColors.charcoal.opacity(0.72))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Divider()
                 .overlay(BrandColors.sage.opacity(0.45))
@@ -180,8 +185,11 @@ private struct DietCoachInsightCard: View {
                 .font(.callout.weight(.semibold))
                 .lineSpacing(2)
                 .foregroundStyle(BrandColors.evergreen)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .panelStyle()
     }
 }
@@ -197,4 +205,32 @@ private extension DietCoachInsight {
             BrandColors.violet
         }
     }
+}
+
+#Preview("Diet coach long guidance") {
+    ScrollView {
+        VStack(spacing: 12) {
+            DietCoachInsightCard(
+                insight: DietCoachInsight(
+                    title: "Go lighter on sodium at dinner with a longer title that needs room to wrap",
+                    summary: "Sodium is already fairly high at 2615mg, mostly from the adobo and burger meal. That does not mean anything is wrong, just that dinner is a good place to be more moderate.",
+                    action: "Choose a less salty dinner if possible: grilled or home-cooked protein, vegetables, and simpler seasoning. Skip extra sauces or salty sides if you can.",
+                    systemImage: "drop.fill",
+                    tone: .attention
+                )
+            )
+
+            DietCoachInsightCard(
+                insight: DietCoachInsight(
+                    title: "A small recovery-friendly snack is fine if hungry",
+                    summary: "Your hunger is moderate and energy is okay, with 30 minutes available and no soreness. If dinner is still far away, a simple snack can help avoid getting overly hungry.",
+                    action: "If needed, have something small and practical like yogurt, a boiled egg, fruit plus protein, or a whey shake with water or milk.",
+                    systemImage: "sparkles",
+                    tone: .positive
+                )
+            )
+        }
+        .padding(20)
+    }
+    .background(BrandBackground())
 }
