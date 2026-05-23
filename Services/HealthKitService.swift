@@ -175,8 +175,21 @@ final class HealthKitService: HealthServicing {
             return
         }
 
+        guard shouldRequestNutritionWriteAuthorization(for: shareTypes) else {
+            return
+        }
+
         try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
         rememberNutritionWriteRequest(for: shareTypes)
+    }
+
+    private func shouldRequestNutritionWriteAuthorization(for shareTypes: Set<HKSampleType>) -> Bool {
+        guard authorizationMemory.bool(forKey: AuthorizationMemoryKey.didRequestNutritionWrite) else {
+            return true
+        }
+
+        let previousSignature = authorizationMemory.string(forKey: AuthorizationMemoryKey.requestedNutritionWriteSignature)
+        return previousSignature != nutritionWriteSignature(for: shareTypes)
     }
 
     private func rememberNutritionWriteRequest(for shareTypes: Set<HKSampleType>) {
