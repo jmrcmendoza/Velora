@@ -75,9 +75,18 @@ protocol WorkoutLogSyncing {
 @MainActor
 protocol HealthServicing {
     func requestReadAuthorizationIfNeeded() async throws
+    func requestNutritionWriteAuthorization() async throws
+    func nutritionWriteAuthorizationStatus() async -> HealthNutritionWriteAuthorizationStatus
     func fetchTodaySnapshot() async throws -> HealthSnapshot
     func fetchRecentTrends(days: Int) async throws -> HealthTrendSummary
     func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String]
+}
+
+enum HealthNutritionWriteAuthorizationStatus: Equatable {
+    case authorized
+    case partial(authorized: [String], missing: [String])
+    case deniedOrMissing(missing: [String])
+    case unavailable(String)
 }
 
 struct MealSaveResult {

@@ -17,7 +17,7 @@ enum HealthKitServiceError: LocalizedError {
         case .authorizationFailed:
             "Velora could not connect to Apple Health."
         case .writeAuthorizationDenied:
-            "Apple Health write access was not granted. Open Health > Sharing > Apps > Velora and allow nutrition writes, then try again."
+            "Apple Health did not grant nutrition write access. Tap Request write access in Velora settings, then enable nutrition categories in the Health access sheet."
         case .nutritionWriteFailed(let message):
             "Apple Health could not save meal nutrition: \(message)"
         }
@@ -59,6 +59,45 @@ final class HealthKitService: HealthServicing {
 
         try await requestAuthorization(toShare: [], read: readTypes, deniedError: .authorizationFailed)
         authorizationMemory.set(true, forKey: AuthorizationMemoryKey.didRequestRead)
+    }
+
+    func requestNutritionWriteAuthorization() async throws {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            throw HealthKitServiceError.healthDataUnavailable
+        }
+
+        let shareTypes = try nutritionShareTypes()
+        let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
+        if requestStatus != .unnecessary {
+            try await requestAuthorization(toShare: shareTypes, read: [], deniedError: .writeAuthorizationDenied)
+        }
+        rememberNutritionWriteRequest(for: shareTypes)
+    }
+
+    func nutritionWriteAuthorizationStatus() async -> HealthNutritionWriteAuthorizationStatus {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            return .unavailable(HealthKitServiceError.healthDataUnavailable.localizedDescription)
+        }
+
+        do {
+            let shareTypes = try nutritionShareTypes()
+            let authorized = nutritionWriteStatusItems(in: shareTypes, matching: .sharingAuthorized)
+            let missing = nutritionWriteStatusItems(in: shareTypes) { status in
+                status != .sharingAuthorized
+            }
+
+            if missing.isEmpty {
+                return .authorized
+            }
+
+            if !authorized.isEmpty {
+                return .partial(authorized: authorized, missing: missing)
+            }
+
+            return .deniedOrMissing(missing: missing)
+        } catch {
+            return .unavailable(error.localizedDescription)
+        }
     }
 
     func fetchTodaySnapshot() async throws -> HealthSnapshot {
@@ -170,7 +209,7 @@ final class HealthKitService: HealthServicing {
 
     private func requestNutritionWriteAuthorizationIfNeeded(for shareTypes: Set<HKSampleType>) async throws {
         let requestStatus = try await authorizationRequestStatus(toShare: shareTypes, read: [])
-        guard requestStatus == .shouldRequest else {
+        guard requestStatus != .unnecessary else {
             rememberNutritionWriteRequest(for: shareTypes)
             return
         }
@@ -205,6 +244,29 @@ final class HealthKitService: HealthServicing {
             .map(\.identifier)
             .sorted()
             .joined(separator: "|")
+    }
+
+    private func nutritionWriteStatusItems(
+        in shareTypes: Set<HKSampleType>,
+        matching expectedStatus: HKAuthorizationStatus
+    ) -> [String] {
+        nutritionWriteStatusItems(in: shareTypes) { status in
+            status == expectedStatus
+        }
+    }
+
+    private func nutritionWriteStatusItems(
+        in shareTypes: Set<HKSampleType>,
+        matching shouldInclude: (HKAuthorizationStatus) -> Bool
+    ) -> [String] {
+        shareTypes
+            .filter { shouldInclude(healthStore.authorizationStatus(for: $0)) }
+            .map(nutritionWriteDisplayName)
+            .sorted()
+    }
+
+    private func nutritionWriteDisplayName(for sampleType: HKSampleType) -> String {
+        NutritionWriteIdentifier.displayName(for: sampleType.identifier) ?? sampleType.identifier
     }
 
     private func saveNutritionSamples(
@@ -688,6 +750,10 @@ private enum NutritionWriteIdentifier: CaseIterable {
         case .dietarySodium:
             "Sodium"
         }
+    }
+
+    static func displayName(for identifier: String) -> String? {
+        allCases.first { $0.rawValue.rawValue == identifier }?.displayName
     }
 }
 

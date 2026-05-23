@@ -9,6 +9,7 @@ final class AppState: ObservableObject {
     @Published var healthSnapshot = HealthSnapshot.placeholder
     @Published var healthTrends = HealthTrendSummary.placeholder
     @Published var healthDataState = HealthDataState.sample
+    @Published var healthNutritionWriteStatus = HealthNutritionWriteAuthorizationStatus.deniedOrMissing(missing: [])
     @Published var userSettings: UserSettings?
     @Published var settingsSyncStatus = "Settings ready"
     @Published var coachSyncStatus = "Daily coaching ready"
@@ -186,17 +187,47 @@ final class AppState: ObservableObject {
         !(userSettings?.writebackConfirmationRequired ?? false)
     }
 
+    private var appleHealthWritebackSuccessMessage: String? {
+        switch healthNutritionWriteStatus {
+        case .authorized:
+            return "Meal saved to Apple Health."
+        case .partial(_, let missing):
+            let missingText = missing.prefix(3).joined(separator: ", ")
+            let suffix = missing.count > 3 ? ", and \(missing.count - 3) more" : ""
+            return "Meal saved to Apple Health for allowed nutrition fields. Missing access: \(missingText)\(suffix)."
+        case .deniedOrMissing, .unavailable:
+            return nil
+        }
+    }
+
     func refreshHealthSnapshot() async {
+        await refreshNutritionWriteAuthorizationStatus()
+
         do {
             healthDataState = .refreshing
             try await healthService.requestReadAuthorizationIfNeeded()
             healthSnapshot = try await healthService.fetchTodaySnapshot()
             healthTrends = try await healthService.fetchRecentTrends(days: 30)
             healthDataState = .appleHealth
+            await refreshNutritionWriteAuthorizationStatus()
         } catch {
             healthDataState = .unavailable(error.localizedDescription)
             healthTrends = .placeholder
+            await refreshNutritionWriteAuthorizationStatus()
         }
+    }
+
+    func requestNutritionWriteAuthorization() async {
+        do {
+            try await healthService.requestNutritionWriteAuthorization()
+            await refreshNutritionWriteAuthorizationStatus()
+        } catch {
+            healthNutritionWriteStatus = .unavailable(error.localizedDescription)
+        }
+    }
+
+    func refreshNutritionWriteAuthorizationStatus() async {
+        healthNutritionWriteStatus = await healthService.nutritionWriteAuthorizationStatus()
     }
 
     func refreshMeals() async {
@@ -292,15 +323,19 @@ final class AppState: ObservableObject {
         )
 
         var healthWritebackError: Error?
+        var healthWritebackMessage: String?
         if writeToAppleHealth {
             do {
                 let sampleIds = try await healthService.writeMealNutrition(reviewedValues, at: capturedAt)
                 meal.healthKitWriteStatus = .saved
                 meal.healthKitSampleIds = sampleIds
+                await refreshNutritionWriteAuthorizationStatus()
+                healthWritebackMessage = appleHealthWritebackSuccessMessage
             } catch {
                 meal.healthKitWriteStatus = .failed
                 meal.healthKitSampleIds = []
                 healthWritebackError = error
+                await refreshNutritionWriteAuthorizationStatus()
             }
         }
 
@@ -319,7 +354,7 @@ final class AppState: ObservableObject {
 
         return MealSaveResult(
             didSaveToAppleHealth: writeToAppleHealth,
-            appleHealthMessage: writeToAppleHealth ? "Meal saved to Apple Health." : nil
+            appleHealthMessage: healthWritebackMessage
         )
     }
 

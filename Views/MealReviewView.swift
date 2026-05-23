@@ -208,6 +208,7 @@ struct MealReviewView: View {
             .onAppear {
                 shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
                 Task {
+                    await appState.refreshNutritionWriteAuthorizationStatus()
                     await appState.refreshMealDetailTemplates()
                 }
             }
@@ -437,11 +438,19 @@ struct MealReviewView: View {
     }
 
     private var healthWritebackSubtitle: String {
-        if appState.userSettings?.writebackConfirmationRequired == false {
-            return "Reviewed calories, macros, fiber, sugar, saturated fat, and sodium will save automatically when Apple Health allows writes."
+        switch appState.healthNutritionWriteStatus {
+        case .authorized:
+            return "Reviewed nutrition will save to Apple Health. Saved entries may appear under Data from Velora in Health."
+        case .partial(_, let missing):
+            return "Velora can save allowed nutrition fields. Missing access: \(missing.mealReviewSummaryText)."
+        case .deniedOrMissing:
+            if appState.userSettings?.writebackConfirmationRequired == false {
+                return "Velora will request nutrition write access from the Health access sheet when you save."
+            }
+            return "Automatic Apple Health saving is off in Settings, but you can turn it on for this meal."
+        case .unavailable(let message):
+            return message
         }
-
-        return "Automatic Apple Health saving is off in Settings, but you can turn it on for this meal."
     }
 
     private func handlePrimaryAction() {
@@ -764,6 +773,16 @@ private struct MealDetailTemplateRow: View {
         let useText = template.useCount == 1 ? "Used once" : "Used \(template.useCount) times"
         let dateText = template.lastUsedAt.formatted(date: .abbreviated, time: .omitted)
         return "\(useText) - \(dateText)"
+    }
+}
+
+private extension Array where Element == String {
+    var mealReviewSummaryText: String {
+        let visibleItems = prefix(3).joined(separator: ", ")
+        if count > 3 {
+            return "\(visibleItems), and \(count - 3) more"
+        }
+        return visibleItems
     }
 }
 

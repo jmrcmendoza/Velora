@@ -1280,6 +1280,71 @@ private extension HealthDataState {
     }
 }
 
+private extension HealthNutritionWriteAuthorizationStatus {
+    var settingsStatusText: String {
+        switch self {
+        case .authorized:
+            "Nutrition write access on"
+        case .partial:
+            "Nutrition write access partial"
+        case .deniedOrMissing:
+            "Nutrition write access needed"
+        case .unavailable:
+            "Nutrition write access unavailable"
+        }
+    }
+
+    var settingsDetailText: String {
+        switch self {
+        case .authorized:
+            return "Velora can save reviewed meal nutrition to Apple Health. In Health, saved entries may appear under Data from Velora."
+        case .partial(_, let missing):
+            return "Velora can save some nutrition fields, but still needs access for \(missing.summaryText). Tap Request write access to review the Health access sheet."
+        case .deniedOrMissing(let missing):
+            if missing.isEmpty {
+                return "Tap Request write access to let Velora save reviewed meal nutrition through the Health access sheet."
+            }
+            return "Tap Request write access to let Velora save reviewed meal nutrition. Needed fields include \(missing.summaryText)."
+        case .unavailable(let message):
+            return message
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .authorized:
+            "checkmark.seal"
+        case .partial:
+            "exclamationmark.circle"
+        case .deniedOrMissing:
+            "square.and.pencil"
+        case .unavailable:
+            "heart.slash"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .authorized:
+            BrandColors.violet
+        case .partial, .deniedOrMissing:
+            BrandColors.gold
+        case .unavailable:
+            BrandColors.orange
+        }
+    }
+}
+
+private extension Array where Element == String {
+    var summaryText: String {
+        let visibleItems = prefix(3).joined(separator: ", ")
+        if count > 3 {
+            return "\(visibleItems), and \(count - 3) more"
+        }
+        return visibleItems
+    }
+}
+
 #Preview {
     TodayView()
         .environmentObject(AppState())
@@ -1344,6 +1409,7 @@ struct SettingsView: View {
             }
             .task {
                 await appState.refreshSettings()
+                await appState.refreshNutritionWriteAuthorizationStatus()
                 settings = appState.userSettings
                 profile = appState.profile
             }
@@ -1401,6 +1467,31 @@ struct SettingsView: View {
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
+
+                Divider()
+                    .overlay(BrandColors.sage.opacity(0.45))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(appState.healthNutritionWriteStatus.settingsStatusText, systemImage: appState.healthNutritionWriteStatus.systemImage)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(appState.healthNutritionWriteStatus.tint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text(appState.healthNutritionWriteStatus.settingsDetailText)
+                        .font(.footnote)
+                        .lineSpacing(2)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button {
+                        Task { await appState.requestNutritionWriteAuthorization() }
+                    } label: {
+                        Label("Request write access", systemImage: "square.and.pencil")
+                            .font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryCapsuleButtonStyle())
+                }
 
                 if appState.healthDataState.canRequestConnection {
                     Button {
