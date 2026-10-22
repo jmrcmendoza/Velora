@@ -2,31 +2,30 @@ import SwiftUI
 import UIKit
 
 enum BrandColors {
-    static let evergreen = Color(red: 0.21, green: 0.14, blue: 0.28)
-    static let sage = Color(red: 0.86, green: 0.83, blue: 0.92)
-    static let ivory = Color(red: 0.97, green: 0.95, blue: 0.93)
-    static let softIvory = Color(red: 0.99, green: 0.97, blue: 0.96)
-    static let gold = Color(red: 0.78, green: 0.66, blue: 0.42)
-    static let peach = Color(red: 1.0, green: 0.91, blue: 0.82)
-    static let orange = Color(red: 0.83, green: 0.34, blue: 0.02)
-    static let charcoal = Color(red: 0.18, green: 0.17, blue: 0.21)
-    static let violet = Color(red: 0.55, green: 0.44, blue: 0.70)
+    static let evergreen = adaptive(light: (0.21, 0.14, 0.28), dark: (0.86, 0.81, 0.94))
+    static let sage = adaptive(light: (0.86, 0.83, 0.92), dark: (0.26, 0.22, 0.32))
+    static let ivory = adaptive(light: (0.97, 0.95, 0.93), dark: (0.12, 0.10, 0.15))
+    static let softIvory = adaptive(light: (0.99, 0.97, 0.96), dark: (0.16, 0.14, 0.19))
+    static let surface = adaptive(light: (1, 1, 1), dark: (0.19, 0.16, 0.23))
+    static let gold = adaptive(light: (0.55, 0.40, 0.15), dark: (0.86, 0.73, 0.48))
+    static let peach = adaptive(light: (1.0, 0.91, 0.82), dark: (0.30, 0.22, 0.17))
+    static let orange = adaptive(light: (0.72, 0.28, 0.02), dark: (1.0, 0.67, 0.37))
+    static let charcoal = adaptive(light: (0.18, 0.17, 0.21), dark: (0.94, 0.92, 0.96))
+    static let violet = adaptive(light: (0.43, 0.32, 0.57), dark: (0.74, 0.64, 0.88))
+    static let error = adaptive(light: (0.65, 0.16, 0.20), dark: (1.0, 0.62, 0.64))
+    static let buttonFill = Color(red: 0.21, green: 0.14, blue: 0.28)
+    static let accentFill = Color(red: 0.43, green: 0.32, blue: 0.57)
+
+    private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: value.0, green: value.1, blue: value.2, alpha: 1)
+        })
+    }
 }
 
 struct BrandBackground: View {
-    var body: some View {
-        LinearGradient(
-            colors: [
-                .white,
-                Color(red: 0.97, green: 0.95, blue: 1.0),
-                BrandColors.sage.opacity(0.34),
-                .white
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .ignoresSafeArea()
-    }
+    var body: some View { BrandColors.ivory.ignoresSafeArea() }
 }
 
 struct VeloraMark: View {
@@ -139,8 +138,7 @@ struct StatTile: View {
                 Text(value)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(BrandColors.charcoal)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(title)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(BrandColors.charcoal.opacity(0.66))
@@ -149,7 +147,7 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
         .padding(14)
-        .background(.white.opacity(0.9))
+        .background(BrandColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
@@ -203,12 +201,14 @@ struct ActionButton: View {
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.vertical, 15)
-            .background(configuration.isPressed ? BrandColors.charcoal : BrandColors.evergreen)
+            .background(configuration.isPressed ? BrandColors.buttonFill.opacity(0.85) : BrandColors.buttonFill)
+            .opacity(isEnabled ? 1 : 0.45)
             .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
@@ -229,7 +229,7 @@ struct ActionButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(BrandColors.evergreen)
             .padding(14)
-            .background(configuration.isPressed ? BrandColors.sage.opacity(0.55) : .white)
+            .background(configuration.isPressed ? BrandColors.sage.opacity(0.55) : BrandColors.surface)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
@@ -265,7 +265,7 @@ struct InlineStatusBanner: View {
             BrandIconBadge(
                 systemImage: systemImage,
                 foregroundColor: .white,
-                backgroundColor: BrandColors.evergreen
+                backgroundColor: BrandColors.buttonFill
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -282,7 +282,7 @@ struct InlineStatusBanner: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(.white.opacity(0.94))
+        .background(BrandColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -306,8 +306,7 @@ struct BrandInfoChip: View {
 
             Text(title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 10)
@@ -354,7 +353,7 @@ struct FlowLayout: Layout {
         var current = FlowLayoutRow()
 
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: maxWidth > 0 ? maxWidth : nil, height: nil))
             let shouldWrap = maxWidth > 0 && !current.items.isEmpty && current.width + spacing + size.width > maxWidth
 
             if shouldWrap {
@@ -407,20 +406,20 @@ enum AppHaptics {
 extension View {
     func panelStyle() -> some View {
         padding(18)
-            .background(.white.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(BrandColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .stroke(.white.opacity(0.7), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(BrandColors.sage.opacity(0.35), lineWidth: 1)
             )
-            .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 24, y: 12)
+            .shadow(color: .black.opacity(0.025), radius: 8, y: 3)
     }
 }
 
 extension View {
     func fieldStyle() -> some View {
         padding(13)
-            .background(.white)
+            .background(BrandColors.surface)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
@@ -429,11 +428,19 @@ extension View {
     }
 
     func resultRevealHighlight(_ isActive: Bool) -> some View {
-        overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(BrandColors.gold.opacity(isActive ? 0.82 : 0), lineWidth: isActive ? 3 : 0)
-                .shadow(color: BrandColors.gold.opacity(isActive ? 0.35 : 0), radius: isActive ? 18 : 0, y: 0)
-                .animation(.easeInOut(duration: 0.24), value: isActive)
+        modifier(ResultRevealHighlight(isActive: isActive))
+    }
+}
+
+private struct ResultRevealHighlight: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var isActive: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(BrandColors.gold.opacity(isActive ? 0.82 : 0), lineWidth: isActive ? 2 : 0)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: isActive)
         )
     }
 }

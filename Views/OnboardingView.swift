@@ -7,8 +7,8 @@ struct OnboardingView: View {
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
-    @State private var ageRange: AgeRange = .twentyFiveTo34
-    @State private var sex: BiologicalSex = .preferNotToSay
+    @State private var ageRange: AgeRange?
+    @State private var sex: BiologicalSex?
     @State private var heightCm = ""
     @State private var currentWeightKg = ""
     @State private var targetBodyDirection: TargetBodyDirection = .maintain
@@ -25,6 +25,7 @@ struct OnboardingView: View {
     @State private var availableEquipment = Set<WorkoutEquipment>()
     @State private var workoutLimitationsNote = ""
     @State private var importantNotes = ""
+    @State private var skippedSteps = Set<OnboardingStep>()
     @State private var isAuthenticating = false
     @State private var authMessage: String?
     @State private var pendingProfileUser: AuthenticatedUser?
@@ -40,6 +41,7 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     header
+                    if authMode == .register { onboardingProgress }
                     stepContent
                     disclaimer
                     navigationControls
@@ -54,6 +56,52 @@ struct OnboardingView: View {
         }
     }
 
+    private var onboardingProgress: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Step \(currentStep.index + 1) of \(OnboardingStep.allCases.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BrandColors.evergreen)
+            ProgressView(value: Double(currentStep.index + 1), total: Double(OnboardingStep.allCases.count))
+                .tint(BrandColors.evergreen)
+            Text("Personal details are optional. You can update them in Settings anytime.")
+                .font(.footnote)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.74))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func skipCurrentStep() {
+        skippedSteps.insert(currentStep)
+        switch currentStep {
+        case .goal:
+            targetBodyDirection = .maintain
+            coachingTone = .calm
+        case .body:
+            ageRange = nil
+            sex = nil
+            heightCm = ""
+            currentWeightKg = ""
+        case .notes:
+            importantNotes = ""
+        case .routine:
+            activityLevel = .moderate
+            typicalMealSchedule = .balanced
+            dietaryPreferences = []
+            dietaryRestrictions = []
+        case .workout:
+            workoutLocation = .home
+            trainingExperience = .beginner
+            currentFitnessLevel = .starting
+            preferredWorkoutDurationMinutes = 30
+            weeklyWorkoutTarget = 3
+            availableEquipment = []
+            workoutLimitationsNote = ""
+        default:
+            break
+        }
+        moveForward(markAsSkipped: true)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
@@ -61,7 +109,7 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Velora")
-                        .font(.system(size: 34, weight: .semibold, design: .default))
+                        .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(BrandColors.evergreen)
                     Text("AI Wellness Coach")
                         .font(.subheadline.weight(.semibold))
@@ -85,6 +133,8 @@ struct OnboardingView: View {
             "Connect your health data, track meals with confidence, and receive daily guidance shaped around your life."
         case .signIn:
             "Sign in to continue your calm daily wellness guidance."
+        case .resetPassword:
+            "We will email you a secure link to choose a new password."
         }
     }
 
@@ -113,17 +163,22 @@ struct OnboardingView: View {
             if authMode == .register {
                 TextField("Name", text: $displayName)
                     .textContentType(.name)
+                    .accessibilityLabel("Name")
                     .fieldStyle()
             }
 
             TextField("Email", text: $email)
                 .textContentType(.emailAddress)
+                .accessibilityLabel("Email")
                 .textInputAutocapitalization(.never)
                 .keyboardType(.emailAddress)
                 .fieldStyle()
-            SecureField("Password", text: $password)
-                .textContentType(authMode == .register ? .newPassword : .password)
-                .fieldStyle()
+            if authMode != .resetPassword {
+                SecureField("Password", text: $password)
+                    .textContentType(authMode == .signIn ? .password : .newPassword)
+                    .accessibilityLabel("Password")
+                    .fieldStyle()
+            }
 
             if let authMessage {
                 Text(authMessage)
@@ -157,22 +212,26 @@ struct OnboardingView: View {
             title: "Personal profile",
             subtitle: "Optional details improve meal and activity guidance."
         ) {
-            SingleChoiceQuestion(
-                title: "Age range",
-                selection: $ageRange,
-                options: AgeRange.allCases,
-                label: \.rawValue
-            )
-            SingleChoiceQuestion(
-                title: "Sex",
-                selection: $sex,
-                options: BiologicalSex.allCases,
-                label: \.rawValue
-            )
+            Picker("Age range", selection: $ageRange) {
+                Text("Not provided").tag(nil as AgeRange?)
+                ForEach(AgeRange.allCases) { option in
+                    Text(option.rawValue).tag(Optional(option))
+                }
+            }
+            .tint(BrandColors.evergreen)
+            Picker("Sex", selection: $sex) {
+                Text("Not provided").tag(nil as BiologicalSex?)
+                ForEach(BiologicalSex.allCases) { option in
+                    Text(option.rawValue).tag(Optional(option))
+                }
+            }
+            .tint(BrandColors.evergreen)
             TextField("Height in cm", text: $heightCm)
+                .accessibilityLabel("Height in centimeters")
                 .keyboardType(.decimalPad)
                 .fieldStyle()
             TextField("Current weight in kg", text: $currentWeightKg)
+                .accessibilityLabel("Current weight in kilograms")
                 .keyboardType(.decimalPad)
                 .fieldStyle()
         }
@@ -216,9 +275,10 @@ struct OnboardingView: View {
             subtitle: "Add injuries, schedule constraints, foods to avoid, or anything coaching should remember."
         ) {
             TextEditor(text: $importantNotes)
+                .accessibilityLabel("Important notes for your coach")
                 .frame(minHeight: 96)
                 .padding(10)
-                .background(.white)
+                .background(BrandColors.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
@@ -269,9 +329,10 @@ struct OnboardingView: View {
                     .foregroundStyle(BrandColors.charcoal)
 
                 TextEditor(text: $workoutLimitationsNote)
+                    .accessibilityLabel("Workout limitations")
                     .frame(minHeight: 86)
                     .padding(10)
-                    .background(.white)
+                    .background(BrandColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -284,18 +345,18 @@ struct OnboardingView: View {
     private var reviewSection: some View {
         SectionPanel(title: "Review", subtitle: "A quick check before Velora saves your profile.") {
             MetricRow(label: "Name", value: displayName.isEmpty ? "Friend" : displayName)
-            MetricRow(label: "Goal", value: targetBodyDirection.rawValue)
-            MetricRow(label: "Age", value: ageRange.rawValue)
+            MetricRow(label: "Goal", value: skippedSteps.contains(.goal) ? "Default: \(targetBodyDirection.rawValue)" : targetBodyDirection.rawValue)
+            MetricRow(label: "Age", value: ageRange?.rawValue ?? "Not provided")
             if let height = parsedHeightCm {
                 MetricRow(label: "Height", value: "\(formattedNumber(height)) cm")
             }
             if let weight = parsedCurrentWeightKg {
                 MetricRow(label: "Current weight", value: "\(formattedNumber(weight)) kg")
             }
-            MetricRow(label: "Activity", value: activityLevel.rawValue)
-            MetricRow(label: "Meal rhythm", value: typicalMealSchedule.rawValue)
+            MetricRow(label: "Activity", value: skippedSteps.contains(.routine) ? "Default: \(activityLevel.rawValue)" : activityLevel.rawValue)
+            MetricRow(label: "Meal rhythm", value: skippedSteps.contains(.routine) ? "Not provided" : typicalMealSchedule.rawValue)
             MetricRow(label: "Tone", value: coachingTone.rawValue)
-            MetricRow(label: "Workout", value: "\(workoutLocation.rawValue), \(Int(preferredWorkoutDurationMinutes)) min")
+            MetricRow(label: "Workout", value: "\(skippedSteps.contains(.workout) ? "Default: " : "")\(workoutLocation.rawValue), \(Int(preferredWorkoutDurationMinutes)) min")
             MetricRow(label: "Training", value: "\(trainingExperience.rawValue), \(Int(weeklyWorkoutTarget))x/week")
 
             if !availableEquipment.isEmpty {
@@ -313,11 +374,11 @@ struct OnboardingView: View {
     }
 
     private var parsedHeightCm: Double? {
-        Double(heightCm.trimmingCharacters(in: .whitespacesAndNewlines))
+        NutritionNumber.parse(heightCm)
     }
 
     private var parsedCurrentWeightKg: Double? {
-        Double(currentWeightKg.trimmingCharacters(in: .whitespacesAndNewlines))
+        NutritionNumber.parse(currentWeightKg)
     }
 
     private var disclaimer: some View {
@@ -346,6 +407,8 @@ struct OnboardingView: View {
             }
 
             Slider(value: value, in: range, step: step)
+                .accessibilityLabel(title)
+                .accessibilityValue("\(Int(value.wrappedValue))\(suffix)")
                 .tint(BrandColors.violet)
         }
     }
@@ -381,19 +444,34 @@ struct OnboardingView: View {
 
             if authMode == .register && currentStep != .account && currentStep != .review {
                 Button("Skip for now") {
-                    moveForward()
+                    skipCurrentStep()
                 }
+                .accessibilityHint("You can add these details in Settings later.")
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(BrandColors.evergreen)
             }
 
             if authMode == .signIn {
                 Button {
+                    startPasswordReset()
+                } label: {
+                    Text("Forgot password?")
+                        .font(.callout.weight(.semibold))
+                }
+                .foregroundStyle(BrandColors.violet)
+
+                Button {
                     startRegistration()
                 } label: {
                     Text("New to Velora? Create an account")
                         .font(.callout.weight(.semibold))
                 }
+                .foregroundStyle(BrandColors.evergreen)
+            } else if authMode == .resetPassword {
+                Button("Back to sign in") {
+                    startSignIn()
+                }
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(BrandColors.evergreen)
             } else if currentStep == .account {
                 Button("Already have an account? Sign in") {
@@ -410,8 +488,13 @@ struct OnboardingView: View {
             return "Try again in \(authCooldownRemainingSeconds)s"
         }
 
-        if authMode == .signIn {
+        switch authMode {
+        case .signIn:
             return "Sign In"
+        case .resetPassword:
+            return "Send recovery email"
+        case .register:
+            break
         }
 
         if currentStep == .review {
@@ -434,6 +517,10 @@ struct OnboardingView: View {
             return !email.isEmpty && !password.isEmpty
         }
 
+        if authMode == .resetPassword {
+            return !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
         switch currentStep {
         case .account:
             return !displayName.isEmpty && !email.isEmpty && !password.isEmpty
@@ -443,7 +530,7 @@ struct OnboardingView: View {
     }
 
     private var isAuthSubmissionStep: Bool {
-        authMode == .signIn || currentStep == .review
+        authMode == .signIn || authMode == .resetPassword || currentStep == .review
     }
 
     private var isAuthCooldownActive: Bool {
@@ -459,6 +546,13 @@ struct OnboardingView: View {
             return
         }
 
+        if authMode == .resetPassword {
+            Task {
+                await requestRecoveryEmail()
+            }
+            return
+        }
+
         if authMode == .signIn || currentStep == .review {
             Task {
                 await authenticateAndContinue()
@@ -469,7 +563,8 @@ struct OnboardingView: View {
         moveForward()
     }
 
-    private func moveForward() {
+    private func moveForward(markAsSkipped: Bool = false) {
+        if !markAsSkipped { skippedSteps.remove(currentStep) }
         guard let nextStep = currentStep.next else {
             return
         }
@@ -497,6 +592,28 @@ struct OnboardingView: View {
         authMessage = nil
     }
 
+    private func startPasswordReset() {
+        authMode = .resetPassword
+        currentStep = .account
+        password = ""
+        authMessage = nil
+    }
+
+    private func requestRecoveryEmail() async {
+        isAuthenticating = true
+        authMessage = nil
+        defer { isAuthenticating = false }
+        do {
+            try await AuthService().requestPasswordRecovery(email: email)
+            authMode = .signIn
+            password = ""
+            resetAuthCooldown()
+            authMessage = "If this email has a Velora account, a recovery link is on its way. Open it on this device to choose a new password."
+        } catch {
+            if !recordFailedAuthAttempt() { authMessage = userFacingAuthMessage(for: error) }
+        }
+    }
+
     private func authenticateAndContinue() async {
         isAuthenticating = true
         authMessage = nil
@@ -521,6 +638,9 @@ struct OnboardingView: View {
                     user = try await authService.register(email: email, password: password)
                 case .signIn:
                     user = try await authService.signIn(email: email, password: password)
+                case .resetPassword:
+                    authMessage = "Reset your password first, then sign in."
+                    return
                 }
             }
 
@@ -557,7 +677,7 @@ struct OnboardingView: View {
                 activityLevel: activityLevel,
                 dietaryPreferences: dietaryPreferences.map(\.rawValue).sorted(),
                 dietaryRestrictions: dietaryRestrictions.map(\.rawValue).sorted(),
-                typicalMealSchedule: typicalMealSchedule.rawValue,
+                typicalMealSchedule: skippedSteps.contains(.routine) ? "" : typicalMealSchedule.rawValue,
                 coachingTone: coachingTone,
                 workoutLocation: workoutLocation,
                 trainingExperience: trainingExperience,
@@ -685,6 +805,7 @@ private enum OnboardingStep: String, CaseIterable, Identifiable {
 private enum AuthMode: String, CaseIterable, Identifiable {
     case register
     case signIn
+    case resetPassword
 
     var id: String { rawValue }
 
@@ -694,6 +815,8 @@ private enum AuthMode: String, CaseIterable, Identifiable {
             "Register"
         case .signIn:
             "Sign In"
+        case .resetPassword:
+            "Reset Password"
         }
     }
 
@@ -703,6 +826,8 @@ private enum AuthMode: String, CaseIterable, Identifiable {
             "Create your account"
         case .signIn:
             "Welcome back"
+        case .resetPassword:
+            "Reset password"
         }
     }
 
@@ -712,6 +837,8 @@ private enum AuthMode: String, CaseIterable, Identifiable {
             "Start with a private account, then tune Velora around your goals."
         case .signIn:
             "Use the account connected to your wellness profile."
+        case .resetPassword:
+            "Enter your account email. The recovery link verifies that this account belongs to you."
         }
     }
 
@@ -721,6 +848,8 @@ private enum AuthMode: String, CaseIterable, Identifiable {
             "Create Account"
         case .signIn:
             "Sign In"
+        case .resetPassword:
+            "Reset password"
         }
     }
 }
@@ -834,16 +963,20 @@ private struct ChoiceButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.callout.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .padding(.horizontal, 10)
+            HStack(spacing: 6) {
+                if isSelected { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 10)
         }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .foregroundStyle(isSelected ? .white : BrandColors.evergreen)
-        .background(isSelected ? BrandColors.evergreen : BrandColors.sage.opacity(0.22))
+        .background(isSelected ? BrandColors.buttonFill : BrandColors.sage.opacity(0.22))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
@@ -858,7 +991,7 @@ private struct SecondaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(BrandColors.evergreen)
             .padding(.vertical, 15)
-            .background(configuration.isPressed ? BrandColors.sage.opacity(0.45) : .white)
+            .background(configuration.isPressed ? BrandColors.sage.opacity(0.45) : BrandColors.surface)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)

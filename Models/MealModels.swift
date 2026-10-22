@@ -84,6 +84,7 @@ struct MealRecord: Identifiable, Codable, Equatable {
     var finalUserEditedValues: MealEstimateResult
     var healthKitWriteStatus: HealthKitWriteStatus
     var healthKitSampleIds: [String]
+    var healthSyncVersion: Int? = nil
 
     var displayPhotoPath: String? {
         guard let localPhotoPath, FileManager.default.fileExists(atPath: localPhotoPath) else {

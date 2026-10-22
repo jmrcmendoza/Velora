@@ -16,7 +16,20 @@ struct RootView: View {
                 OnboardingView()
             }
         }
-        .preferredColorScheme(.light)
+        .tint(BrandColors.violet)
+        .onOpenURL { url in
+            Task { await appState.handleRecoveryURL(url) }
+        }
+        .sheet(isPresented: $appState.isRecoveringPassword) {
+            PasswordRecoveryView()
+                .environmentObject(appState)
+        }
+        .alert("Account recovery", isPresented: Binding(
+            get: { appState.recoveryMessage != nil },
+            set: { if !$0 { appState.recoveryMessage = nil } }
+        )) {
+            Button("OK") { appState.recoveryMessage = nil }
+        } message: { Text(appState.recoveryMessage ?? "") }
         .task {
             await appState.restoreSessionIfAvailable()
         }

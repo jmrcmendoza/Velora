@@ -1,0 +1,45 @@
+name: Verify Velora
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  regression-tests:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare configuration without credentials
+        run: cp Config/Local.example.xcconfig Config/Local.xcconfig
+      - name: Check Edge request validation
+        run: node --test supabase/tests/ai-input.test.ts
+      - name: Check weekly summaries and workout timing
+        run: |
+          swiftc Models/WeeklyWellnessSummary.swift Tests/WeeklyWellnessSummaryChecks.swift -o "$RUNNER_TEMP/velora-weekly-checks"
+          "$RUNNER_TEMP/velora-weekly-checks"
+          swiftc Models/WorkoutSessionClock.swift Tests/WorkoutSessionClockChecks.swift -o "$RUNNER_TEMP/velora-clock-checks"
+          "$RUNNER_TEMP/velora-clock-checks"
+      - name: Select an available iPhone Simulator
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          inventory = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json']))
+          devices = [device for runtime, entries in inventory['devices'].items() if 'iOS' in runtime for device in entries if device['name'].startswith('iPhone')]
+          if not devices:
+              raise SystemExit('No available iPhone Simulator on this runner')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('VELORA_TEST_DEVICE=' + devices[0]['udid'] + '\n')
+          PY
+      - name: Build and run iOS regressions
+        run: |
+          xcodebuild -project Velora.xcodeproj -scheme Velora \
+            -destination "platform=iOS Simulator,id=$VELORA_TEST_DEVICE" \
+            -resultBundlePath "$RUNNER_TEMP/VeloraTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO SUPABASE_URL= SUPABASE_PUBLISHABLE_KEY= AI_COACHING_ENABLED=NO test

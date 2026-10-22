@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serveAIRequest } from "../_shared/ai-guard.ts";
 
 type WorkoutCoachRequest = {
   profile: {
@@ -27,6 +27,7 @@ type WorkoutCoachRequest = {
   };
   healthSnapshot: {
     date: string;
+    metricAvailability?: Record<string, unknown> | null;
     steps: number;
     activeEnergyKcal: number;
     exerciseMinutes: number;
@@ -188,44 +189,20 @@ const planSchema = {
   },
 };
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-
-  if (req.method !== "POST") {
-    return json({ error: "Method not allowed" }, 405);
-  }
-
+Deno.serve((req: Request) => serveAIRequest<WorkoutCoachRequest>("workout-coach", req, async (payload) => {
   const openAIKey = Deno.env.get("OPENAI_API_KEY");
-  if (!openAIKey) {
-    return json({ error: "Missing OPENAI_API_KEY" }, 500);
-  }
-
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) {
-    return json({ error: "Missing authorization" }, 401);
-  }
-
-  const supabase = createUserClient(authHeader);
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
-    return json({ error: "Unauthorized" }, 401);
-  }
-  if (!await isFamilyAllowed(supabase)) {
-    return json({ error: "This account is not on the Velora family invite list." }, 403);
-  }
-
-  const payload = await req.json() as WorkoutCoachRequest;
+  if (!openAIKey) return json({ error: "AI is temporarily unavailable" }, 503);
   const model = Deno.env.get("OPENAI_WORKOUT_COACH_MODEL") ?? "gpt-5.4-mini";
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
+    signal: AbortSignal.timeout(45_000),
     headers: {
       "Authorization": `Bearer ${openAIKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       model,
+      store: false,
       input: [
         {
           role: "system",
@@ -233,6 +210,7 @@ Deno.serve(async (req: Request) => {
             {
               type: "input_text",
               text: [
+                "Health data may be incomplete: use metricAvailability to distinguish readable samples from missing/error values. A missing value is not zero activity or intake. Check healthSnapshot.date for freshness, avoid definite claims from stale records, and never diagnose or invent readings.",
                 "You are Velora's workout coach for a private friends-and-family wellness app.",
                 "Create one safe, today-ready workout from the user's profile, workout preferences, long-term goal, Health data, sleep, energy, soreness, available minutes, notes, and important notes.",
                 "The plan should answer: what does this user need today to keep progressing safely?",
@@ -254,7 +232,7 @@ Deno.serve(async (req: Request) => {
                 "Tell the user to stop or reduce if they feel sharp pain, joint pain, dizziness, chest pain, unusual shortness of breath, form breakdown, or repeated failed reps.",
                 "Tone rules: Calm is reassuring and steady; Direct is concise and structured; Encouraging is supportive and momentum-focused. Tone changes wording only, never safety or progression logic.",
                 "Every exercise must include an easier option, a harder option, and a pain-safe option.",
-                "Keep estimatedDurationMinutes at or below latestCheckIn.availableMinutes.",
+                "Keep the entire warmup, exercise, rest, and cooldown prescription within the smaller of latestCheckIn.availableMinutes and profile.preferredWorkoutDurationMinutes. Reduce sets, reps, rests, and exercise count to fit. Do not merely shorten the displayed duration.",
                 "Use short, personal reasons for why the workout fits today.",
                 "Use SF Symbol names for systemImage, such as figure.strengthtraining.traditional, figure.walk, timer, or moon.fill.",
               ].join("\n"),
@@ -284,8 +262,7 @@ Deno.serve(async (req: Request) => {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    return json({ error: "OpenAI request failed", detail: message }, 502);
+    return json({ error: "AI could not finish this request. Please try again." }, 502);
   }
 
   const body = await response.json();
@@ -296,57 +273,16 @@ Deno.serve(async (req: Request) => {
 
   const parsed = JSON.parse(outputText) as Omit<WorkoutCoachResponse, "model">;
   return json({
-    plan: normalizePlan(parsed.plan, payload.latestCheckIn.availableMinutes),
+    plan: normalizePlan(parsed.plan, Math.min(payload.latestCheckIn.availableMinutes, payload.profile.preferredWorkoutDurationMinutes)),
     model,
   } satisfies WorkoutCoachResponse);
-});
+}));
 
 function normalizePlan(plan: WorkoutCoachResponse["plan"], availableMinutes: number): WorkoutCoachResponse["plan"] {
   return {
     ...plan,
-    estimatedDurationMinutes: Math.min(plan.estimatedDurationMinutes, Math.max(5, availableMinutes)),
+    estimatedDurationMinutes: Math.max(0, Math.min(plan.estimatedDurationMinutes, availableMinutes)),
   };
-}
-
-function createUserClient(authHeader: string) {
-  const supabaseUrl = requireEnv("SUPABASE_URL");
-  const publishableKey = getSupabasePublishableKey();
-
-  return createClient(supabaseUrl, publishableKey, {
-    global: {
-      headers: {
-        Authorization: authHeader,
-      },
-    },
-  });
-}
-
-async function isFamilyAllowed(supabase: ReturnType<typeof createUserClient>): Promise<boolean> {
-  const { data, error } = await supabase.rpc("is_current_user_family_allowed");
-  return !error && data === true;
-}
-
-function getSupabasePublishableKey(): string {
-  const legacyAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  if (legacyAnonKey) {
-    return legacyAnonKey;
-  }
-
-  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  if (!publishableKeys) {
-    throw new Error("Missing SUPABASE_PUBLISHABLE_KEYS or SUPABASE_ANON_KEY");
-  }
-
-  return JSON.parse(publishableKeys).default;
-}
-
-function requireEnv(name: string): string {
-  const value = Deno.env.get(name);
-  if (!value) {
-    throw new Error(`Missing ${name}`);
-  }
-
-  return value;
 }
 
 function extractOutputText(body: { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> }): string | undefined {

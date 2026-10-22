@@ -118,7 +118,7 @@ struct CoachMemorySummary: Codable, Equatable {
             flags.append("high current soreness")
         }
 
-        if let sleepHours = healthSnapshot.sleepHours, sleepHours < 6 {
+        if let sleepHours = healthSnapshot.value(for: .sleep), sleepHours < 6 {
             flags.append("short recent sleep")
         }
 
@@ -213,10 +213,10 @@ struct NutritionMemoryPatterns: Codable, Equatable {
         let totals = mealContext.mealCount > 0 ? mealContext.totals : healthSnapshot.dietaryTotals
         caloriesKcal = rounded(totals.caloriesKcal)
         proteinG = rounded(totals.proteinG)
-        fiberG = rounded(totals.fiberG)
-        sugarG = rounded(totals.sugarG)
-        saturatedFatG = rounded(totals.saturatedFatG)
-        sodiumMg = rounded(totals.sodiumMg)
+        fiberG = savedMealCount > 0 ? rounded(totals.fiberG) : healthSnapshot.value(for: .fiber).map(rounded)
+        sugarG = savedMealCount > 0 ? rounded(totals.sugarG) : healthSnapshot.value(for: .sugar).map(rounded)
+        saturatedFatG = savedMealCount > 0 ? rounded(totals.saturatedFatG) : healthSnapshot.value(for: .saturatedFat).map(rounded)
+        sodiumMg = savedMealCount > 0 ? rounded(totals.sodiumMg) : healthSnapshot.value(for: .sodium).map(rounded)
 
         if savedMealCount == 0 {
             mealConsistency = "no saved meals today"
@@ -234,9 +234,12 @@ struct NutritionMemoryPatterns: Codable, Equatable {
         default:
             proteinPattern = savedMealCount == 0 ? "unknown" : "protein is light so far"
         }
+        if savedMealCount == 0 && healthSnapshot.value(for: .protein) == nil {
+            proteinPattern = "unknown"
+        }
 
         if savedMealCount == 0 {
-            note = "No meals are saved today, so nutrition guidance should be steady and ask for one real data point."
+            note = "No meals are saved in Velora today. Missing Health nutrition values are unknown, not zero intake; use only available synced fields and ask for a reviewed meal."
         } else {
             let mealWord = savedMealCount == 1 ? "meal" : "meals"
             note = "\(savedMealCount) saved \(mealWord) today with \(format(proteinG))g protein, \(format(totals.fiberG))g fiber, \(format(totals.sugarG))g sugar, \(format(totals.saturatedFatG))g saturated fat, and \(format(totals.sodiumMg))mg sodium; \(proteinPattern)."
@@ -305,10 +308,15 @@ struct MovementMemoryPatterns: Codable, Equatable {
         completedWorkoutCount = workoutMemory.completedCount
         skippedWorkoutCount = workoutMemory.skippedCount
 
-        let trendText = averageSteps7Days > 0
-            ? "7-day average is about \(averageSteps7Days.formatted()) steps and \(averageExerciseMinutes7Days) exercise minutes."
-            : "Recent activity trend is not available yet."
-        note = "Today has \(stepsToday.formatted()) steps and \(exerciseMinutesToday) exercise minutes. \(trendText) Workout memory recommends \(workoutRecommendation)."
+        let stepText = healthSnapshot.value(for: .steps).map { "\(Int($0).formatted()) synced steps" } ?? "no synced step data"
+        let exerciseText = healthSnapshot.value(for: .exercise).map { "\(Int($0)) synced exercise minutes" } ?? "no synced exercise-time data"
+        var trendParts: [String] = []
+        let stepDays = healthTrends.steps.suffix(7).count
+        let exerciseDays = healthTrends.exercise.suffix(7).count
+        if stepDays > 0 { trendParts.append("Step average is \(averageSteps7Days.formatted()) across \(stepDays) observed days.") }
+        if exerciseDays > 0 { trendParts.append("Exercise average is \(averageExerciseMinutes7Days) minutes across \(exerciseDays) observed days.") }
+        let trendText = trendParts.isEmpty ? "Recent activity trend is unavailable." : trendParts.joined(separator: " ")
+        note = "Today has \(stepText) and \(exerciseText). \(trendText) Missing days are unknown, not inactive. Workout memory recommends \(workoutRecommendation)."
     }
 
     private static func average(_ values: [Double]) -> Int {
@@ -373,7 +381,7 @@ struct ReadinessMemoryPatterns: Codable, Equatable {
         stressLevel = latestCheckIn?.stressLevel ?? Self.empty.stressLevel
         sorenessLevel = latestCheckIn?.sorenessLevel ?? Self.empty.sorenessLevel
         availableMinutes = latestCheckIn?.availableMinutes ?? Self.empty.availableMinutes
-        sleepHours = healthSnapshot.sleepHours
+        sleepHours = healthSnapshot.value(for: .sleep)
 
         let sleepText = sleepHours.map { "\(format($0))h sleep" } ?? "no synced sleep"
         if latestCheckIn == nil {

@@ -13,21 +13,8 @@ final class ImportantNotesSyncService: ImportantNotesSyncing {
     }
 
     func replaceActiveNotes(_ notes: [String], for userId: UUID) async throws {
-        try await deactivateExistingNotes(for: userId)
-
-        let rows = notes
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { ImportantNoteRow(userId: userId, body: $0) }
-
-        guard !rows.isEmpty else {
-            return
-        }
-
-        try await client
-            .from("important_notes")
-            .insert(rows)
-            .execute()
+        let normalized = notes.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        try await client.rpc("replace_important_notes", params: ReplaceNotesRequest(userId: userId, notes: normalized)).execute()
     }
 
     func fetchActiveNotes(for userId: UUID) async throws -> [String] {
@@ -43,16 +30,6 @@ final class ImportantNotesSyncService: ImportantNotesSyncing {
         return rows.map(\.body)
     }
 
-    private func deactivateExistingNotes(for userId: UUID) async throws {
-        let update = ImportantNoteUpdate(isActive: false)
-
-        try await client
-            .from("important_notes")
-            .update(update)
-            .eq("user_id", value: userId.uuidString)
-            .eq("is_active", value: true)
-            .execute()
-    }
 }
 
 private struct ImportantNoteRow: Codable {
@@ -82,10 +59,11 @@ private struct ImportantNoteRow: Codable {
     }
 }
 
-private struct ImportantNoteUpdate: Encodable {
-    var isActive: Bool
-
+private struct ReplaceNotesRequest: Encodable {
+    var userId: UUID
+    var notes: [String]
     enum CodingKeys: String, CodingKey {
-        case isActive = "is_active"
+        case userId = "p_user_id"
+        case notes = "p_notes"
     }
 }

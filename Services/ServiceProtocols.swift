@@ -6,6 +6,9 @@ protocol AuthServicing {
     func restoreSessionUser() async -> AuthenticatedUser?
     func signIn(email: String, password: String) async throws -> AuthenticatedUser
     func register(email: String, password: String) async throws -> AuthenticatedUser
+    func updatePassword(_ newPassword: String) async throws
+    func requestPasswordRecovery(email: String) async throws
+    func handleRecoveryCallback(_ url: URL) async throws -> AuthenticatedUser
     func signOut() async throws
 }
 
@@ -36,7 +39,9 @@ protocol CoachSnapshotSyncing {
 
 protocol MealRecordSyncing {
     func fetchMeals(for userId: UUID, on date: Date) async throws -> [MealRecord]
+    func fetchMeals(for userId: UUID, from start: Date, to end: Date) async throws -> [MealRecord]
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws
+    func deleteMeal(id: UUID, for userId: UUID) async throws
 }
 
 protocol MealDetailTemplateSyncing {
@@ -47,6 +52,7 @@ protocol MealDetailTemplateSyncing {
 protocol MealPhotoStoring {
     func uploadMealPhoto(_ imageData: Data, mealId: UUID, userId: UUID, capturedAt: Date) async throws -> String
     func downloadMealPhoto(storagePath: String) async throws -> Data
+    func deleteMealPhoto(storagePath: String) async throws
 }
 
 protocol UserSettingsSyncing {
@@ -80,6 +86,8 @@ protocol HealthServicing {
     func fetchTodaySnapshot() async throws -> HealthSnapshot
     func fetchRecentTrends(days: Int) async throws -> HealthTrendSummary
     func writeMealNutrition(_ values: MealEstimateResult, at date: Date) async throws -> [String]
+    func writeMealNutrition(_ values: MealEstimateResult, at date: Date, mealID: UUID, version: Int, replacingSampleIDs: [String]) async throws -> HealthMealWriteResult
+    func deleteMealNutrition(mealID: UUID, sampleIDs: [String]) async throws
 }
 
 enum HealthNutritionWriteAuthorizationStatus: Equatable {

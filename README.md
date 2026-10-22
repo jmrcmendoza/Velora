@@ -17,6 +17,18 @@ Working project space for `Velora: AI Wellness Coach`.
 - Oldest supported device baseline: `iPhone 12 Pro`
 - Latest verified build: iOS Simulator generic build succeeds.
 
+## Reliability and daily experience release
+
+- [Product specification](docs/improvements-spec.md)
+- [Implementation plan and verification](docs/improvements-plan.md)
+- [Backend rollout and staging checks](docs/supabase/backend-hardening-deployment.md)
+
+The app includes durable local meals and retryable synchronization, a meal journal with review/edit/repeat/delete, a guided workout session, same-day readiness updates, a weekly review, and expanded personal preferences. Health metrics explicitly distinguish missing readings from measured values.
+
+Run the `Velora` scheme's tests in Xcode or use `xcodebuild test` with an available iPhone Simulator. The shared scheme includes the `VeloraTests` target. Tests use mocks and temporary stores; AI and real Health writes are not required. The verification workflow also runs the standalone summary/timer checks and Edge input tests.
+
+Apply the new backend migrations and deploy the updated functions before distributing the new app. Configure the verified recovery redirect described in the rollout guide. The retired `temporary-password-reset` endpoint must be replaced by its 410 response if an older version was deployed.
+
 ## Supabase Setup
 
 1. Create a private Supabase project.

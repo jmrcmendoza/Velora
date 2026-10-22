@@ -40,51 +40,12 @@ final class CoachSnapshotSyncService: CoachSnapshotSyncing {
     }
 
     func saveSnapshot(_ snapshot: CoachSnapshot, coachMemory: CoachMemorySummary?) async throws {
-        let snapshotDate = dateKey(for: snapshot.snapshotDate)
-        let existingSnapshotId = try await fetchSnapshotId(for: snapshot.userId, snapshotDate: snapshotDate)
-        let snapshotId = existingSnapshotId ?? snapshot.id
-        let snapshotRow = CoachSnapshotRow(
-            snapshot: snapshot,
-            id: snapshotId,
-            snapshotDate: snapshotDate,
-            coachMemory: coachMemory
-        )
-        let cardRows = snapshot.cards.enumerated().map { index, card in
-            CoachCardRow(userId: snapshot.userId, snapshotId: snapshotId, card: card, sortOrder: index)
+        let row = CoachSnapshotRow(snapshot: snapshot, id: snapshot.id,
+                                   snapshotDate: dateKey(for: snapshot.snapshotDate), coachMemory: coachMemory)
+        let cards = snapshot.cards.enumerated().map {
+            CoachCardRow(userId: snapshot.userId, snapshotId: snapshot.id, card: $0.element, sortOrder: $0.offset)
         }
-
-        try await client
-            .from("coach_snapshots")
-            .upsert(snapshotRow, onConflict: "user_id,snapshot_date")
-            .execute()
-
-        try await client
-            .from("coach_cards")
-            .delete()
-            .eq("snapshot_id", value: snapshotId.uuidString)
-            .execute()
-
-        guard !cardRows.isEmpty else {
-            return
-        }
-
-        try await client
-            .from("coach_cards")
-            .insert(cardRows)
-            .execute()
-    }
-
-    private func fetchSnapshotId(for userId: UUID, snapshotDate: String) async throws -> UUID? {
-        let snapshotRows: [CoachSnapshotIdRow] = try await client
-            .from("coach_snapshots")
-            .select("id")
-            .eq("user_id", value: userId.uuidString)
-            .eq("snapshot_date", value: snapshotDate)
-            .limit(1)
-            .execute()
-            .value
-
-        return snapshotRows.first?.id
+        try await client.rpc("replace_coach_snapshot", params: SnapshotReplaceRequest(snapshot: row, cards: cards)).execute()
     }
 
     private func dateKey(for date: Date) -> String {
@@ -123,6 +84,7 @@ private struct CoachSnapshotRow: Codable {
         aiContextState = CoachSnapshotContext(
             source: snapshot.model,
             generatedAt: snapshot.createdAt,
+            cacheKey: snapshot.coachMemoryKey,
             coachMemory: coachMemory
         )
         model = snapshot.model
@@ -152,8 +114,13 @@ private struct CoachSnapshotRow: Codable {
     }
 }
 
-private struct CoachSnapshotIdRow: Decodable {
-    var id: UUID
+private struct SnapshotReplaceRequest: Encodable {
+    var snapshot: CoachSnapshotRow
+    var cards: [CoachCardRow]
+    enum CodingKeys: String, CodingKey {
+        case snapshot = "p_snapshot"
+        case cards = "p_cards"
+    }
 }
 
 private struct CoachSnapshotContext: Codable {
@@ -169,10 +136,10 @@ private struct CoachSnapshotContext: Codable {
         case coachMemory = "coach_memory"
     }
 
-    init(source: String, generatedAt: Date, coachMemory: CoachMemorySummary?) {
+    init(source: String, generatedAt: Date, cacheKey: String?, coachMemory: CoachMemorySummary?) {
         self.source = source
         self.generatedAt = generatedAt
-        coachMemoryKey = coachMemory?.memoryKey
+        coachMemoryKey = cacheKey
         self.coachMemory = coachMemory?.promptPayload
     }
 }

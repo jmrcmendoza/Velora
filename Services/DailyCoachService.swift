@@ -32,9 +32,12 @@ final class DailyCoachService: CoachServicing {
         trends: HealthTrendSummary?,
         coachMemory: CoachMemorySummary?
     ) async throws -> CoachGeneration {
-        if let cachedSnapshot = try await snapshotSyncService.fetchSnapshot(for: profile.id, on: snapshot.date) {
-            let currentMemoryKey = coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey
-            if cachedSnapshot.coachMemoryKey == currentMemoryKey {
+        let currentMemoryKey = CoachCacheKey.make(kind: "daily", profile: profile, components: [
+            coachMemory?.memoryKey ?? "empty", CoachCacheKey.healthFingerprint(snapshot), CoachCacheKey.digest(trends)
+        ])
+        if let cachedSnapshot = try? await snapshotSyncService.fetchSnapshot(for: profile.id, on: snapshot.date) {
+            if cachedSnapshot.coachMemoryKey == currentMemoryKey && !cachedSnapshot.cards.isEmpty
+                && (!isAICoachingEnabled || cachedSnapshot.model != "local-rules-v1") {
                 return CoachGeneration(cards: cachedSnapshot.cards, model: cachedSnapshot.model)
             }
         }
@@ -47,11 +50,11 @@ final class DailyCoachService: CoachServicing {
             healthSnapshot: snapshot,
             cards: generation.cards,
             model: generation.model,
-            coachMemoryKey: coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey,
+            coachMemoryKey: currentMemoryKey,
             createdAt: .now
         )
 
-        try await snapshotSyncService.saveSnapshot(coachSnapshot, coachMemory: coachMemory ?? .empty)
+        try? await snapshotSyncService.saveSnapshot(coachSnapshot, coachMemory: coachMemory ?? .empty)
         return generation
     }
 
@@ -99,7 +102,12 @@ private extension DailyCoachService {
     }
 
     static func foodCard(profile: UserProfile, snapshot: HealthSnapshot, coachMemory: CoachMemorySummary) -> CoachCard {
-        let protein = snapshot.dietaryTotals.proteinG
+        guard let protein = snapshot.value(for: .protein) else {
+            return CoachCard(id: UUID(), type: .food, title: "Start with your next meal",
+                summary: "There is no readable nutrition record from Apple Health yet. That does not mean you have not eaten.",
+                action: "Review a meal in Velora or choose a balanced meal that fits your preferences.",
+                whyThisToday: "Nutrition records can be incomplete or unavailable.", confidence: 0.5)
+        }
         let goalPhrase: String
 
         switch profile.targetBodyDirection {
@@ -129,7 +137,13 @@ private extension DailyCoachService {
     }
 
     static func movementCard(profile: UserProfile, snapshot: HealthSnapshot, coachMemory: CoachMemorySummary) -> CoachCard {
-        let isLowMovement = snapshot.steps < 5_000 && snapshot.exerciseMinutes < 20
+        guard let steps = snapshot.value(for: .steps), let exercise = snapshot.value(for: .exercise) else {
+            return CoachCard(id: UUID(), type: .workout, title: "Choose movement that fits",
+                summary: "Activity data is unavailable or incomplete. Your check-in can guide a comfortable session.",
+                action: "Check in before choosing a workout, or take an easy movement break if it feels right.",
+                whyThisToday: "Missing readings are not treated as zero activity.", confidence: 0.5)
+        }
+        let isLowMovement = steps < 5_000 && exercise < 20
 
         return CoachCard(
             id: UUID(),

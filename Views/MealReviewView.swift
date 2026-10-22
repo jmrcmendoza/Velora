@@ -59,6 +59,7 @@ struct MealCaptureFlowView: View {
 
 struct MealReviewView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var image: UIImage
     var imageData: Data
@@ -67,6 +68,11 @@ struct MealReviewView: View {
     var onFinished: () -> Void
 
     @State private var mealDetails = ""
+    @State private var mealID = UUID()
+    @State private var capturedAt = Date()
+    @State private var writeToHealth = true
+    @State private var showValidation = false
+    @State private var portion = 1.0
     @State private var estimate: MealEstimateResult?
     @State private var reviewedMealName = ""
     @State private var reviewedServings = ""
@@ -78,7 +84,6 @@ struct MealReviewView: View {
     @State private var reviewedSugar = ""
     @State private var reviewedSaturatedFat = ""
     @State private var reviewedSodium = ""
-    @State private var shouldWriteToAppleHealth = true
     @State private var errorMessage: String?
     @State private var statusMessage: String?
     @State private var isSaving = false
@@ -99,13 +104,12 @@ struct MealReviewView: View {
                             nutritionReview(estimate: estimate)
                                 .id(MealReviewScrollTarget.nutritionReview)
                                 .resultRevealHighlight(isNutritionReviewHighlighted)
-                            healthWritebackToggle
                         }
 
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(BrandColors.gold)
+                                .foregroundStyle(BrandColors.error)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .id(MealReviewScrollTarget.errorMessage)
                         }
@@ -205,26 +209,18 @@ struct MealReviewView: View {
                     isShowingMealTemplateBrowser = false
                 }
             }
+            .interactiveDismissDisabled(hasUnsavedReview || isSaving || isEstimating)
             .onAppear {
-                shouldWriteToAppleHealth = appState.isMealAppleHealthWritebackEnabled
                 Task {
                     await appState.refreshNutritionWriteAuthorizationStatus()
                     await appState.refreshMealDetailTemplates()
-                }
-            }
-            .onChange(of: appState.isMealAppleHealthWritebackEnabled) { _, newValue in
-                shouldWriteToAppleHealth = newValue
-            }
-            .onChange(of: shouldWriteToAppleHealth) { _, newValue in
-                Task {
-                    await appState.saveMealAppleHealthWritebackPreference(isEnabled: newValue)
                 }
             }
         }
     }
 
     private var hasUnsavedReview: Bool {
-        estimate != nil
+        estimate != nil || !mealDetails.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var isDiscardConfirmationPresented: Binding<Bool> {
@@ -262,7 +258,7 @@ struct MealReviewView: View {
                     .frame(minHeight: 150)
                     .scrollContentBackground(.hidden)
                     .padding(8)
-                    .background(.white)
+                    .background(BrandColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -390,17 +386,28 @@ struct MealReviewView: View {
                 TextField("Servings", text: $reviewedServings)
                     .fieldStyle()
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                DatePicker("Meal time", selection: $capturedAt, in: ...Date())
+                Stepper("Portion: \(portion.formatted(.number.precision(.fractionLength(0...2))))×", value: $portion, in: 0.25...8, step: 0.25)
+                    .onChange(of: portion) { old, new in
+                        if let current = reviewedValues { applyEstimateToForm(current.scaled(by: new / old)) }
+                    }
+                LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     nutritionField("Calories", text: $reviewedCalories, suffix: "kcal")
                     nutritionField("Protein", text: $reviewedProtein, suffix: "g")
                     nutritionField("Carbs", text: $reviewedCarbs, suffix: "g")
                     nutritionField("Fat", text: $reviewedFat, suffix: "g")
+                }
+                DisclosureGroup("More nutrition details") {
+                    LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     nutritionField("Fiber", text: $reviewedFiber, suffix: "g")
                     nutritionField("Sugar", text: $reviewedSugar, suffix: "g")
                     nutritionField("Sat. fat", text: $reviewedSaturatedFat, suffix: "g")
                     nutritionField("Sodium", text: $reviewedSodium, suffix: "mg")
+                    }
                 }
-
+                Toggle("Save nutrition to Apple Health", isOn: $writeToHealth)
+                Text("Your meal is saved in Velora even if Health or cloud syncing is unavailable.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -418,38 +425,9 @@ struct MealReviewView: View {
                     .foregroundStyle(BrandColors.charcoal.opacity(0.58))
             }
             .fieldStyle()
-        }
-    }
-
-    private var healthWritebackToggle: some View {
-        SectionPanel(title: "Apple Health", subtitle: healthWritebackSubtitle) {
-            Toggle(isOn: $shouldWriteToAppleHealth) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Save nutrition to Apple Health")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(BrandColors.charcoal)
-                    Text("Calories, macros, fiber, sugar, saturated fat, and sodium")
-                        .font(.caption)
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
-                }
+            if showValidation && NutritionNumber.parse(text.wrappedValue) == nil {
+                Text("Enter a nonnegative number.").font(.caption).foregroundStyle(BrandColors.error)
             }
-            .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
-        }
-    }
-
-    private var healthWritebackSubtitle: String {
-        switch appState.healthNutritionWriteStatus {
-        case .authorized:
-            return "Reviewed nutrition will save to Apple Health. Saved entries may appear under Data from Velora in Health."
-        case .partial(_, let missing):
-            return "Velora can save allowed nutrition fields. Missing access: \(missing.mealReviewSummaryText)."
-        case .deniedOrMissing:
-            if appState.userSettings?.writebackConfirmationRequired == false {
-                return "Velora will request nutrition write access from the Health access sheet when you save."
-            }
-            return "Automatic Apple Health saving is off in Settings, but you can turn it on for this meal."
-        case .unavailable(let message):
-            return message
         }
     }
 
@@ -503,7 +481,7 @@ struct MealReviewView: View {
         }
     }
 
-    private func saveMeal(writeToAppleHealth: Bool? = nil) async {
+    private func saveMeal() async {
         errorMessage = nil
         statusMessage = nil
 
@@ -512,6 +490,7 @@ struct MealReviewView: View {
             return
         }
 
+        showValidation = true
         guard let reviewedValues else {
             errorMessage = "Check the nutrition numbers before saving."
             AppHaptics.error()
@@ -523,19 +502,15 @@ struct MealReviewView: View {
         defer { isSaving = false }
 
         do {
-            let result = try await appState.saveReviewedMeal(
+            _ = try await appState.saveReviewedMeal(
                 imageData: imageData,
                 estimate: estimate,
                 reviewedValues: reviewedValues,
                 mealDetails: mealDetails,
-                writeToAppleHealth: writeToAppleHealth ?? shouldWriteToAppleHealth
+                mealID: mealID,
+                capturedAt: capturedAt,
+                writeToHealth: writeToHealth
             )
-            if shouldWriteToAppleHealth && !result.didSaveToAppleHealth {
-                errorMessage = result.appleHealthMessage ?? "Meal saved, but Apple Health did not accept the nutrition write."
-                AppHaptics.error()
-                shouldScrollToMealError = true
-                return
-            }
             AppHaptics.success()
             onMealSaved(reviewedValues)
             onFinished()
@@ -548,14 +523,14 @@ struct MealReviewView: View {
 
     private var reviewedValues: MealEstimateResult? {
         guard
-            let calories = Double(reviewedCalories),
-            let protein = Double(reviewedProtein),
-            let carbs = Double(reviewedCarbs),
-            let fat = Double(reviewedFat),
-            let fiber = Double(reviewedFiber),
-            let sugar = Double(reviewedSugar),
-            let saturatedFat = Double(reviewedSaturatedFat),
-            let sodium = Double(reviewedSodium)
+            let calories = NutritionNumber.parse(reviewedCalories),
+            let protein = NutritionNumber.parse(reviewedProtein),
+            let carbs = NutritionNumber.parse(reviewedCarbs),
+            let fat = NutritionNumber.parse(reviewedFat),
+            let fiber = NutritionNumber.parse(reviewedFiber),
+            let sugar = NutritionNumber.parse(reviewedSugar),
+            let saturatedFat = NutritionNumber.parse(reviewedSaturatedFat),
+            let sodium = NutritionNumber.parse(reviewedSodium)
         else {
             return nil
         }
@@ -604,12 +579,7 @@ struct MealReviewView: View {
     }
 
     private func formattedNumber(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 1
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+        NutritionNumber.format(value)
     }
 }
 

@@ -30,7 +30,7 @@ final class WorkoutLogSyncService: WorkoutLogSyncing {
             .select("*, workout_coach_results(*)")
             .eq("user_id", value: userId.uuidString)
             .order("logged_at", ascending: false)
-            .limit(max(3, min(limit, 7)))
+            .limit(max(1, min(limit, 100)))
             .execute()
             .value
 

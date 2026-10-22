@@ -22,6 +22,15 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.velora.ios.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>app.velora.ios</string></array>
+		</dict>
+	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.healthcare-fitness</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -29,7 +38,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Velora reads selected Apple Health data to summarize your daily activity, sleep, and nutrition for wellness coaching.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Velora writes reviewed meal nutrition to Apple Health only after you confirm.</string>
+	<string>Velora can save reviewed meal nutrition to Apple Health when you choose, and keep your edits and deletions in sync.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Velora uses the camera so you can capture meal photos for nutrition review.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

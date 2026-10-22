@@ -42,6 +42,7 @@ final class CoachingResultSyncService: CoachingResultSyncing {
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("result_date", value: dateKey(for: date))
+            .order("created_at", ascending: false)
             .limit(1)
             .execute()
             .value
@@ -54,7 +55,7 @@ final class CoachingResultSyncService: CoachingResultSyncing {
 
         try await client
             .from("workout_coach_results")
-            .upsert(row, onConflict: "user_id,result_date")
+            .upsert(row, onConflict: "id")
             .execute()
     }
 

@@ -35,8 +35,8 @@ final class CoachingResultService: CoachingResultGenerating {
         coachMemory: CoachMemorySummary?
     ) async throws -> DietCoachResult {
         let mealContext = MealAIContext(meals: meals)
-        let currentContextKey = Self.dietContextKey(mealContext: mealContext, coachMemory: coachMemory)
-        let savedResult = try await syncService.fetchDietResult(for: userId, on: .now)
+        let currentContextKey = CoachCacheKey.make(kind: "diet", profile: profile, components: [mealContext.contextKey, CoachCacheKey.healthFingerprint(healthSnapshot), CoachCacheKey.digest(latestCheckIn), coachMemory?.memoryKey ?? "empty"])
+        let savedResult = try? await syncService.fetchDietResult(for: userId, on: .now)
         if let saved = savedResult, shouldReuseSavedResult(saved, currentContextKey: currentContextKey) {
             return saved
         }
@@ -51,7 +51,7 @@ final class CoachingResultService: CoachingResultGenerating {
         )
         var result = generated
         result.contextKey = currentContextKey
-        try await syncService.saveDietResult(result)
+        try? await syncService.saveDietResult(result)
         return result
     }
 
@@ -63,8 +63,8 @@ final class CoachingResultService: CoachingResultGenerating {
         workoutMemory: WorkoutMemorySummary?,
         coachMemory: CoachMemorySummary?
     ) async throws -> WorkoutCoachResult {
-        let currentContextKey = Self.workoutContextKey(latestCheckIn: latestCheckIn, coachMemory: coachMemory)
-        let savedResult = try await syncService.fetchWorkoutResult(for: userId, on: .now)
+        let currentContextKey = CoachCacheKey.make(kind: "workout", profile: profile, components: [CoachCacheKey.digest(latestCheckIn), CoachCacheKey.healthFingerprint(healthSnapshot), CoachCacheKey.digest(workoutMemory), coachMemory?.memoryKey ?? "empty"])
+        let savedResult = try? await syncService.fetchWorkoutResult(for: userId, on: .now)
         if let saved = savedResult, shouldReuseSavedWorkoutResult(saved, currentContextKey: currentContextKey) {
             return saved
         }
@@ -79,7 +79,7 @@ final class CoachingResultService: CoachingResultGenerating {
         )
         var result = generated
         result.contextKey = currentContextKey
-        try await syncService.saveWorkoutResult(result)
+        try? await syncService.saveWorkoutResult(result)
         return result
     }
 
@@ -175,19 +175,7 @@ final class CoachingResultService: CoachingResultGenerating {
         }
     }
 
-    private static func dietContextKey(mealContext: MealAIContext, coachMemory: CoachMemorySummary?) -> String {
-        [mealContext.contextKey, coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey].joined(separator: ":")
-    }
 
-    private static func workoutContextKey(latestCheckIn: CheckIn, coachMemory: CoachMemorySummary?) -> String {
-        [
-            latestCheckIn.id.uuidString,
-            "\(latestCheckIn.energyLevel)",
-            "\(latestCheckIn.sorenessLevel)",
-            "\(latestCheckIn.availableMinutes)",
-            coachMemory?.memoryKey ?? CoachMemorySummary.empty.memoryKey
-        ].joined(separator: ":")
-    }
 }
 
 extension CoachingResultService {
@@ -208,7 +196,7 @@ extension CoachingResultService {
             insights.append(
                 DietCoachInsight(
                     title: "Start with one real meal",
-                    summary: "There are no saved meals for today yet, so the coach is using Health data and your profile as the starting point.",
+                    summary: "There are no meals saved in Velora today. Any nutrition from Apple Health may be incomplete.",
                     action: "Scan your next meal and add what you know. After saving, this screen can speak to today's actual food.",
                     systemImage: "camera.fill",
                     tone: .attention
@@ -220,7 +208,7 @@ extension CoachingResultService {
             insights.append(
                 DietCoachInsight(
                     title: "Add a protein anchor",
-                    summary: "Protein is still light today at \(Int(totals.proteinG)) g, which can make hunger harder to manage later.",
+                    summary: "Your available food records contain about \(Int(totals.proteinG)) g of protein. This may be only part of your day.",
                     action: "For the next meal, choose one clear protein source first, then build the plate around it.",
                     systemImage: "bolt.heart.fill",
                     tone: .attention
@@ -340,7 +328,15 @@ extension CoachingResultService {
         workoutMemory: WorkoutMemorySummary? = nil,
         coachMemory: CoachMemorySummary? = nil
     ) -> WorkoutPlan {
-        let usableMinutes = max(min(availableMinutes, profile.preferredWorkoutDurationMinutes), 5)
+        let usableMinutes = max(0, min(availableMinutes, profile.preferredWorkoutDurationMinutes))
+        if usableMinutes < 5 {
+            return WorkoutPlan(
+                title: "A recovery moment", focusArea: "Recovery", estimatedDurationMinutes: usableMinutes,
+                intensityTarget: "Rest", reason: "Your available time is under five minutes. A full workout can wait.",
+                summary: "No exercise session is needed in this window.", action: "Take a comfortable breath and return when you have time.",
+                warmup: [], exercises: [], cooldown: [], systemImage: "leaf.fill"
+            )
+        }
         let duration = min(usableMinutes, usableMinutes < 15 ? 12 : 35)
         let hasGym = profile.workoutLocation == .gym || profile.availableEquipment.contains(WorkoutEquipment.gymAccess.rawValue)
         let hasBands = profile.availableEquipment.contains(WorkoutEquipment.resistanceBands.rawValue)
@@ -353,21 +349,38 @@ extension CoachingResultService {
         let sharedMemoryReason = coachMemory?.safetyFlags.isEmpty == false ? " Shared memory also flags \(coachMemory?.safetyFlags.joined(separator: ", ") ?? "recovery constraints")." : ""
         let shouldProgressFromMemory = memory.recommendation == .progress
 
+        if usableMinutes < 15 {
+            let recovery = energyLevel <= 2 || sorenessLevel >= 4 || memory.recommendation == .reduce
+            return WorkoutPlan(
+                title: recovery ? "A short recovery break" : "Micro session", focusArea: recovery ? "Recovery" : "Easy movement",
+                estimatedDurationMinutes: duration, intensityTarget: "Easy",
+                reason: "This fits your available time and preferred duration.\(memoryReason)\(sharedMemoryReason)",
+                summary: "Keep the whole session inside a small window, including warmup and cooldown.",
+                action: "Use a timer for \(duration) minutes and stop when it ends. Rest is a useful option too.",
+                warmup: ["Ease into comfortable movement for 1 minute"],
+                exercises: [WorkoutExercise(name: recovery ? "Comfortable walk or gentle mobility" : "Easy movement of your choice",
+                    sets: "1 timed block", repsOrTime: "\(max(1, duration - 2)) minutes including all pauses", rest: "Pause within the time limit whenever needed",
+                    formCue: "Keep breathing easy and movement comfortable.", easierOption: "Sit comfortably and focus on easy breathing.",
+                    harderOption: "Keep the same time limit and focus on smooth movement.", painSafeOption: limitationCue)],
+                cooldown: ["Breathe comfortably for 1 minute"], systemImage: "timer"
+            )
+        }
+
         if memory.recommendation == .reduce {
             return WorkoutPlan(
                 title: "Recovery-aware reset",
                 focusArea: "Recovery",
-                estimatedDurationMinutes: min(availableMinutes, 30),
+                estimatedDurationMinutes: min(usableMinutes, 30),
                 intensityTarget: "Easy",
                 reason: "Recent workout logs suggest reducing pressure today.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Recent feedback points toward a lighter day, so this keeps momentum without adding strain.",
                 action: "Use easy movement and pain-safe options. Stop before form or comfort changes.",
-                warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable range"],
+                warmup: ["Gentle walk or comfortable mobility for 5 minutes"],
                 exercises: [
                     WorkoutExercise(
                         name: "Easy movement block",
                         sets: "1 block",
-                        repsOrTime: "10 to 20 minutes",
+                        repsOrTime: "\(max(1, min(usableMinutes, 30) - 7)) minutes including pauses",
                         rest: "Pause whenever needed",
                         formCue: "Keep breathing steady and movement comfortable.",
                         easierOption: "Break it into 5-minute blocks.",
@@ -375,53 +388,27 @@ extension CoachingResultService {
                         painSafeOption: limitationCue
                     )
                 ],
-                cooldown: ["Light stretch for comfortable areas", "Slow breathing for 2 minutes"],
+                cooldown: ["Easy breathing and comfortable stretches for 2 minutes"],
                 systemImage: "figure.cooldown"
             )
         }
 
-        if availableMinutes < 15 {
-            return WorkoutPlan(
-                title: "Micro session",
-                focusArea: "Full body",
-                estimatedDurationMinutes: duration,
-                intensityTarget: "Easy",
-                reason: "You have a small window and usually train \(profile.workoutLocation.rawValue.lowercased()), so this keeps the habit alive without pretending it is a full workout.\(memoryReason)\(sharedMemoryReason)",
-                summary: "You have a small workout window, so the useful move is consistency, not a full routine.",
-                action: "Use the next \(duration) minutes for easy movement, one simple strength circuit, then stop cleanly.",
-                warmup: ["March in place for 60 seconds", "Arm circles for 30 seconds each direction", "Bodyweight good mornings for 60 seconds"],
-                exercises: [
-                    WorkoutExercise(
-                        name: "Simple strength circuit",
-                        sets: "2 rounds",
-                        repsOrTime: "Squats 8 reps, incline push-ups 6 reps, \(hasPullingEquipment ? "rows" : "prone swimmers") 8 reps as time allows",
-                        rest: "30 to 45 seconds between rounds",
-                        formCue: "Keep every rep smooth and stop before form gets messy.",
-                        easierOption: "Do one round or use wall push-ups.",
-                        harderOption: shouldProgressFromMemory ? "Add only 1 clean rep per movement if the first round feels easy." : "Add one clean rep per movement if the first round feels easy.",
-                        painSafeOption: limitationCue
-                    )
-                ],
-                cooldown: ["Slow breathing for 60 seconds", "Gentle hip and chest stretch"],
-                systemImage: "timer"
-            )
-        }
 
         if energyLevel <= 2 || sorenessLevel >= 4 {
             return WorkoutPlan(
                 title: "Recovery-first workout",
                 focusArea: "Recovery",
-                estimatedDurationMinutes: min(availableMinutes, 30),
+                estimatedDurationMinutes: min(usableMinutes, 30),
                 intensityTarget: "Easy",
                 reason: "Energy or soreness is telling us to protect recovery today, so the goal is movement quality in a \(profile.workoutLocation.rawValue.lowercased()) setting.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Energy or soreness suggests a lighter day. This keeps momentum without forcing intensity.",
                 action: "Choose mobility, an easy walk, or light zone 2 work. Keep effort conversational.",
-                warmup: ["Easy walk or gentle cycling for 5 minutes", "Shoulder rolls and hip circles", "Slow bodyweight squats to a comfortable depth"],
+                warmup: ["Gentle walk or comfortable mobility for 5 minutes"],
                 exercises: [
                     WorkoutExercise(
                         name: "Easy zone 2 movement",
                         sets: "1 block",
-                        repsOrTime: "15 to 25 minutes",
+                        repsOrTime: "\(max(1, min(usableMinutes, 30) - 7)) minutes including pauses",
                         rest: "Keep the pace conversational",
                         formCue: "You should be able to breathe steadily the whole time.",
                         easierOption: "Break it into 5-minute blocks with short pauses.",
@@ -429,7 +416,7 @@ extension CoachingResultService {
                         painSafeOption: limitationCue
                     )
                 ],
-                cooldown: ["Light stretch for sore areas", "Slow nasal breathing for 2 minutes"],
+                cooldown: ["Easy breathing and comfortable stretches for 2 minutes"],
                 systemImage: "figure.cooldown"
             )
         }
@@ -439,7 +426,7 @@ extension CoachingResultService {
             return WorkoutPlan(
                 title: "Strength focus",
                 focusArea: "Strength",
-                estimatedDurationMinutes: min(availableMinutes, 35),
+                estimatedDurationMinutes: min(usableMinutes, 35),
                 intensityTarget: "Moderate",
                 reason: "Your goal supports strength work today, and your \(profile.trainingExperience.rawValue.lowercased()) training background calls for controlled sets with room left in reserve.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Your goal supports a strength session today, and your readiness looks workable.",
@@ -457,7 +444,7 @@ extension CoachingResultService {
             return WorkoutPlan(
                 title: "Strength plus easy finish",
                 focusArea: "Full body",
-                estimatedDurationMinutes: min(availableMinutes, 35),
+                estimatedDurationMinutes: min(usableMinutes, 35),
                 intensityTarget: "Moderate",
                 reason: "For getting leaner, the best session today is repeatable \(profile.workoutLocation.rawValue.lowercased()) work with an easy finish, not an all-out burn.\(memoryReason)\(sharedMemoryReason)",
                 summary: "For getting leaner, the best session is one you can recover from and repeat.",
@@ -474,7 +461,7 @@ extension CoachingResultService {
             return WorkoutPlan(
                 title: "Performance practice",
                 focusArea: "Skill and capacity",
-                estimatedDurationMinutes: min(availableMinutes, 40),
+                estimatedDurationMinutes: min(usableMinutes, 40),
                 intensityTarget: "Moderate",
                 reason: "You have \(exerciseMinutesToday) exercise minutes logged today, so this keeps the work intentional around your \(profile.currentFitnessLevel.rawValue.lowercased()) fitness level.\(memoryReason)\(sharedMemoryReason)",
                 summary: "You have \(exerciseMinutesToday) exercise minutes logged today, so keep the work intentional.",
@@ -491,7 +478,7 @@ extension CoachingResultService {
             return WorkoutPlan(
                 title: "Balanced session",
                 focusArea: "Full body",
-                estimatedDurationMinutes: min(availableMinutes, 35),
+                estimatedDurationMinutes: min(usableMinutes, 35),
                 intensityTarget: "Moderate",
                 reason: "Maintenance calls for a steady \(profile.workoutLocation.rawValue.lowercased()) session that fits your day and leaves enough recovery for tomorrow.\(memoryReason)\(sharedMemoryReason)",
                 summary: "Maintenance calls for steady work that fits your day without needing a dramatic push.",
@@ -512,11 +499,11 @@ extension CoachingResultService {
         case .leaner:
             return DietCoachInsight(title: "Keep the plate calm", summary: "Your goal is to get leaner, so today's best move is steady control instead of aggressive restriction.", action: "Prioritize protein and vegetables next, then keep starch and fats intentional.", systemImage: "scalemass.fill", tone: .steady)
         case .buildMuscle:
-            return DietCoachInsight(title: "Fuel muscle gain cleanly", summary: "Your goal is to build muscle, and you have \(healthSnapshot.exerciseMinutes) exercise minutes logged today.", action: "Pair protein with carbs around training or your next active window.", systemImage: "figure.strengthtraining.traditional", tone: .steady)
+            return DietCoachInsight(title: "Fuel muscle gain cleanly", summary: "Your goal is to build muscle. Keep meals steady around the activity you choose today.", action: "Pair protein with carbs around training or your next active window.", systemImage: "figure.strengthtraining.traditional", tone: .steady)
         case .maintain:
             return DietCoachInsight(title: "Maintain without overcorrecting", summary: "Your goal is maintenance, so the coach is looking for rhythm more than strict restriction.", action: "Choose a balanced next meal and avoid compensating too hard for earlier choices.", systemImage: "equal.circle.fill", tone: .steady)
         case .performance:
-            return DietCoachInsight(title: "Support performance", summary: "Your goal is fitness performance, and today's steps are at \(healthSnapshot.steps.formatted()).", action: "Do not let the next meal get too light if you still want energy for movement later.", systemImage: "flame.fill", tone: .steady)
+            return DietCoachInsight(title: "Support performance", summary: "Your goal is fitness performance. Support your activity with enough food and recovery.", action: "Do not let the next meal get too light if you still want energy for movement later.", systemImage: "flame.fill", tone: .steady)
         }
     }
 }

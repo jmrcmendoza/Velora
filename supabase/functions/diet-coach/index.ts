@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serveAIRequest } from "../_shared/ai-guard.ts";
 
 type InsightTone = "steady" | "attention" | "positive";
 
@@ -19,6 +19,7 @@ type DietCoachRequest = {
   };
   healthSnapshot: {
     date: string;
+    metricAvailability?: Record<string, unknown> | null;
     steps: number;
     activeEnergyKcal: number;
     exerciseMinutes: number;
@@ -111,44 +112,20 @@ const insightSchema = {
   },
 };
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-
-  if (req.method !== "POST") {
-    return json({ error: "Method not allowed" }, 405);
-  }
-
+Deno.serve((req: Request) => serveAIRequest<DietCoachRequest>("diet-coach", req, async (payload) => {
   const openAIKey = Deno.env.get("OPENAI_API_KEY");
-  if (!openAIKey) {
-    return json({ error: "Missing OPENAI_API_KEY" }, 500);
-  }
-
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) {
-    return json({ error: "Missing authorization" }, 401);
-  }
-
-  const supabase = createUserClient(authHeader);
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
-    return json({ error: "Unauthorized" }, 401);
-  }
-  if (!await isFamilyAllowed(supabase)) {
-    return json({ error: "This account is not on the Velora family invite list." }, 403);
-  }
-
-  const payload = await req.json() as DietCoachRequest;
+  if (!openAIKey) return json({ error: "AI is temporarily unavailable" }, 503);
   const model = Deno.env.get("OPENAI_DIET_COACH_MODEL") ?? "gpt-5.4-mini";
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
+    signal: AbortSignal.timeout(45_000),
     headers: {
       "Authorization": `Bearer ${openAIKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       model,
+      store: false,
       input: [
         {
           role: "system",
@@ -156,6 +133,7 @@ Deno.serve(async (req: Request) => {
             {
               type: "input_text",
               text: [
+                "Health data may be incomplete: use metricAvailability to distinguish readable samples from missing/error values. A missing value is not zero activity or intake. Check healthSnapshot.date for freshness, avoid definite claims from stale records, and never diagnose or invent readings.",
                 "You are Velora's diet coach for a private friends-and-family wellness app.",
                 "Create practical, calm nutrition guidance for today using the user's profile, compact saved-meal context, Health data, and important notes.",
                 "Treat mealContext.summary and mealContext.totals as the source of truth for meals; do not ask for per-meal details unless they are missing.",
@@ -193,8 +171,7 @@ Deno.serve(async (req: Request) => {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    return json({ error: "OpenAI request failed", detail: message }, 502);
+    return json({ error: "AI could not finish this request. Please try again." }, 502);
   }
 
   const body = await response.json();
@@ -210,48 +187,7 @@ Deno.serve(async (req: Request) => {
   }));
 
   return json({ insights, model } satisfies DietCoachResponse);
-});
-
-function createUserClient(authHeader: string) {
-  const supabaseUrl = requireEnv("SUPABASE_URL");
-  const publishableKey = getSupabasePublishableKey();
-
-  return createClient(supabaseUrl, publishableKey, {
-    global: {
-      headers: {
-        Authorization: authHeader,
-      },
-    },
-  });
-}
-
-async function isFamilyAllowed(supabase: ReturnType<typeof createUserClient>): Promise<boolean> {
-  const { data, error } = await supabase.rpc("is_current_user_family_allowed");
-  return !error && data === true;
-}
-
-function getSupabasePublishableKey(): string {
-  const legacyAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  if (legacyAnonKey) {
-    return legacyAnonKey;
-  }
-
-  const publishableKeys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  if (!publishableKeys) {
-    throw new Error("Missing SUPABASE_PUBLISHABLE_KEYS or SUPABASE_ANON_KEY");
-  }
-
-  return JSON.parse(publishableKeys).default;
-}
-
-function requireEnv(name: string): string {
-  const value = Deno.env.get(name);
-  if (!value) {
-    throw new Error(`Missing ${name}`);
-  }
-
-  return value;
-}
+}));
 
 function extractOutputText(body: { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> }): string | undefined {
   if (typeof body.output_text === "string") {

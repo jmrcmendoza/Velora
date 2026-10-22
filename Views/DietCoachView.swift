@@ -3,6 +3,7 @@ import SwiftUI
 struct DietCoachView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @State private var isRefreshing = false
 
     private var totals: DietaryTotals {
         appState.todayMealTotals
@@ -13,18 +14,7 @@ struct DietCoachView: View {
     }
 
     private var mealSubtitle: String {
-        if appState.hasSavedMealsToday {
-            return "Saved meals for today. \(appState.mealSyncStatus)"
-        }
-
-        switch appState.healthDataState {
-        case .appleHealth:
-            return "Using Health nutrition until a meal is saved."
-        case .refreshing:
-            return "Updating meal totals."
-        case .sample, .unavailable:
-            return "Example nutrition totals shown until real data is available."
-        }
+        appState.hasSavedMealsToday ? "Totals from meals you saved in Velora today." : "No meals saved in Velora today."
     }
 
     var body: some View {
@@ -33,6 +23,7 @@ struct DietCoachView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     todayNutrition
+                    healthNutrition
                     currentContext
                     coachingPlan
                 }
@@ -43,7 +34,7 @@ struct DietCoachView: View {
             .navigationTitle("Diet Coach")
             .navigationBarTitleDisplayMode(.inline)
             .task {
-                await appState.refreshDietCoachResult()
+                await refreshGuidance()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -61,7 +52,7 @@ struct DietCoachView: View {
             BrandIconBadge(
                 systemImage: "fork.knife",
                 foregroundColor: .white,
-                backgroundColor: BrandColors.evergreen
+                backgroundColor: BrandColors.buttonFill
             )
 
             VStack(alignment: .leading, spacing: 8) {
@@ -69,7 +60,7 @@ struct DietCoachView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(BrandColors.evergreen)
 
-                Text("Built from your goal, saved meals, Health data, and workout readiness. Velora reuses today's saved guidance instead of calling AI every time.")
+                Text("A practical next step, shaped by your meals, daily activity, and how you feel today.")
                     .font(.callout)
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.74))
@@ -80,21 +71,25 @@ struct DietCoachView: View {
     }
 
     private var todayNutrition: some View {
-        SectionPanel(title: "Today nutrition", subtitle: mealSubtitle) {
+        SectionPanel(title: "Your saved meals today", subtitle: mealSubtitle) {
             MetricRow(label: "Calories", value: "\(Int(totals.caloriesKcal)) kcal")
             MetricRow(label: "Protein", value: "\(Int(totals.proteinG)) g")
             MetricRow(label: "Carbs", value: "\(Int(totals.carbsG)) g")
             MetricRow(label: "Fat", value: "\(Int(totals.fatG)) g")
-            MetricRow(label: "Fiber", value: "\(Int(totals.fiberG)) g")
-            MetricRow(label: "Sugar", value: "\(Int(totals.sugarG)) g")
-            MetricRow(label: "Sat. fat", value: "\(Int(totals.saturatedFatG)) g")
-            MetricRow(label: "Sodium", value: "\(Int(totals.sodiumMg)) mg")
+            DisclosureGroup("More nutrients") {
+                VStack(spacing: 12) {
+                    MetricRow(label: "Fiber", value: "\(Int(totals.fiberG)) g")
+                    MetricRow(label: "Sugar", value: "\(Int(totals.sugarG)) g")
+                    MetricRow(label: "Sat. fat", value: "\(Int(totals.saturatedFatG)) g")
+                    MetricRow(label: "Sodium", value: "\(Int(totals.sodiumMg)) mg")
+                }.padding(.top, 12)
+            }
 
             if !appState.hasSavedMealsToday {
                 Divider()
                     .overlay(BrandColors.sage.opacity(0.45))
 
-                Text("Scan or save a meal when you are ready. The coach gets more useful once today's food has at least one real entry.")
+                Text("Save a meal when you are ready. A zero here means no Velora meals have been logged, rather than no food eaten.")
                     .font(.footnote)
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.66))
@@ -103,13 +98,30 @@ struct DietCoachView: View {
         }
     }
 
+    private var healthNutrition: some View {
+        DisclosureGroup("Nutrition from Apple Health") {
+            SectionPanel(title: "Apple Health", subtitle: "Shown separately from your Velora meal journal. These totals may include meals saved by other apps.") {
+                MetricRow(label: "Calories", value: healthValue(.calories, suffix: "kcal"))
+                MetricRow(label: "Protein", value: healthValue(.protein, suffix: "g"))
+                MetricRow(label: "Carbs", value: healthValue(.carbs, suffix: "g"))
+                MetricRow(label: "Fat", value: healthValue(.fat, suffix: "g"))
+            }.padding(.top, 12)
+        }
+        .foregroundStyle(BrandColors.charcoal)
+    }
+
+    private func healthValue(_ metric: HealthMetric, suffix: String) -> String {
+        guard let value = appState.healthSnapshot.value(for: metric) else { return "No data" }
+        return "\(Int(value.rounded()).formatted()) \(suffix)"
+    }
+
     private var currentContext: some View {
         SectionPanel(title: "Current context") {
             MetricRow(label: "Goal", value: appState.profile.targetBodyDirection.rawValue)
             MetricRow(label: "Activity", value: appState.profile.activityLevel.rawValue)
-            MetricRow(label: "Steps", value: appState.healthSnapshot.steps.formatted())
+            MetricRow(label: "Steps", value: healthValue(.steps, suffix: "steps"))
 
-            if let checkIn = appState.latestCheckIn {
+            if let checkIn = appState.latestCheckIn, Calendar.current.isDateInToday(checkIn.checkedInAt) {
                 MetricRow(label: "Workout readiness", value: checkIn.summaryText)
                 if !checkIn.notes.isEmpty {
                     Text(checkIn.notes)
@@ -135,16 +147,33 @@ struct DietCoachView: View {
                 .foregroundStyle(BrandColors.charcoal)
 
             if insights.isEmpty {
-                SectionPanel(title: "Loading", subtitle: appState.dietCoachResultStatus) {
-                    ProgressView()
-                        .tint(BrandColors.violet)
+                SectionPanel(title: isRefreshing ? "Preparing guidance" : "Guidance unavailable", subtitle: isRefreshing ? "Bringing your latest information together." : appState.dietCoachResultStatus) {
+                    if isRefreshing {
+                        ProgressView("Preparing food guidance")
+                            .tint(BrandColors.violet)
+                    } else {
+                        Button("Try again") { Task { await refreshGuidance() } }
+                            .buttonStyle(SecondaryCapsuleButtonStyle())
+                    }
                 }
             } else {
                 ForEach(insights) { insight in
                     DietCoachInsightCard(insight: insight)
                 }
+                if let result = appState.dietCoachResult {
+                    Text("\(result.model == "local-rules-v1" ? "On-device guidance" : "AI-assisted guidance") · Updated \(result.createdAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.75))
+                }
             }
         }
+    }
+
+    private func refreshGuidance() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        await appState.refreshDietCoachResult()
     }
 }
 
@@ -198,11 +227,11 @@ private extension DietCoachInsight {
     var badgeBackgroundColor: Color {
         switch tone {
         case .steady:
-            BrandColors.evergreen
+            BrandColors.buttonFill
         case .attention:
             BrandColors.gold.opacity(0.32)
         case .positive:
-            BrandColors.violet
+            BrandColors.accentFill
         }
     }
 }

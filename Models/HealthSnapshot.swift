@@ -9,6 +9,7 @@ struct HealthSnapshot: Codable, Equatable {
     var workouts: [WorkoutSummary]
     var bodyMassKg: Double?
     var dietaryTotals: DietaryTotals
+    var metricAvailability: [String: HealthMetricAvailability]?
 
     enum CodingKeys: String, CodingKey {
         case date
@@ -19,6 +20,7 @@ struct HealthSnapshot: Codable, Equatable {
         case workouts
         case bodyMassKg
         case dietaryTotals
+        case metricAvailability
     }
 
     init(
@@ -29,7 +31,8 @@ struct HealthSnapshot: Codable, Equatable {
         sleepHours: Double?,
         workouts: [WorkoutSummary] = [],
         bodyMassKg: Double?,
-        dietaryTotals: DietaryTotals
+        dietaryTotals: DietaryTotals,
+        metricAvailability: [String: HealthMetricAvailability]? = nil
     ) {
         self.date = date
         self.steps = steps
@@ -39,6 +42,7 @@ struct HealthSnapshot: Codable, Equatable {
         self.workouts = workouts
         self.bodyMassKg = bodyMassKg
         self.dietaryTotals = dietaryTotals
+        self.metricAvailability = metricAvailability
     }
 
     init(from decoder: Decoder) throws {
@@ -51,6 +55,43 @@ struct HealthSnapshot: Codable, Equatable {
         workouts = try container.decodeIfPresent([WorkoutSummary].self, forKey: .workouts) ?? []
         bodyMassKg = try container.decodeIfPresent(Double.self, forKey: .bodyMassKg)
         dietaryTotals = try container.decode(DietaryTotals.self, forKey: .dietaryTotals)
+        metricAvailability = try container.decodeIfPresent([String: HealthMetricAvailability].self, forKey: .metricAvailability)
+    }
+
+    func availability(for metric: HealthMetric) -> HealthMetricAvailability {
+        if let availability = metricAvailability?[metric.rawValue] { return availability }
+        // Older snapshots did not preserve whether a zero came from a query.
+        if metric == .workouts { return workouts.isEmpty ? .noData : .available }
+        return rawValue(for: metric).map { $0 > 0 ? .available : .noData } ?? .noData
+    }
+
+    func value(for metric: HealthMetric) -> Double? {
+        availability(for: metric).isAvailable ? rawValue(for: metric) : nil
+    }
+
+    private func rawValue(for metric: HealthMetric) -> Double? {
+        switch metric {
+        case .steps: Double(steps)
+        case .activeEnergy: activeEnergyKcal
+        case .exercise: Double(exerciseMinutes)
+        case .sleep: sleepHours
+        case .bodyMass: bodyMassKg
+        case .workouts: Double(workouts.count)
+        case .calories: dietaryTotals.caloriesKcal
+        case .protein: dietaryTotals.proteinG
+        case .carbs: dietaryTotals.carbsG
+        case .fat: dietaryTotals.fatG
+        case .fiber: dietaryTotals.fiberG
+        case .sugar: dietaryTotals.sugarG
+        case .saturatedFat: dietaryTotals.saturatedFatG
+        case .sodium: dietaryTotals.sodiumMg
+        }
+    }
+
+    static func empty(at date: Date = .now) -> HealthSnapshot {
+        HealthSnapshot(date: date, steps: 0, activeEnergyKcal: 0, exerciseMinutes: 0,
+                       sleepHours: nil, bodyMassKg: nil, dietaryTotals: .zero,
+                       metricAvailability: Dictionary(uniqueKeysWithValues: HealthMetric.allCases.map { ($0.rawValue, .noData) }))
     }
 
     static let placeholder = HealthSnapshot(
@@ -83,7 +124,7 @@ struct HealthSnapshot: Codable, Equatable {
     )
 }
 
-struct WorkoutSummary: Codable, Equatable, Identifiable {
+struct WorkoutSummary: Codable, Equatable, Identifiable, Sendable {
     var id: String
     var startedAt: Date
     var endedAt: Date
@@ -148,7 +189,7 @@ struct DietaryTotals: Codable, Equatable {
     static let zero = DietaryTotals(caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0)
 }
 
-struct HealthMetricTrendPoint: Codable, Equatable, Identifiable {
+struct HealthMetricTrendPoint: Codable, Equatable, Identifiable, Sendable {
     var date: Date
     var value: Double
 
@@ -162,6 +203,22 @@ struct HealthTrendSummary: Codable, Equatable {
     var activeEnergy: [HealthMetricTrendPoint]
     var exercise: [HealthMetricTrendPoint]
     var sleep: [HealthMetricTrendPoint]
+    var metricAvailability: [String: HealthMetricAvailability]? = nil
+
+    static let empty = HealthTrendSummary(steps: [], activeEnergy: [], exercise: [], sleep: [])
+
+    func availability(for metric: HealthMetric) -> HealthMetricAvailability {
+        if let availability = metricAvailability?[metric.rawValue] { return availability }
+        let points: [HealthMetricTrendPoint]
+        switch metric {
+        case .steps: points = steps
+        case .activeEnergy: points = activeEnergy
+        case .exercise: points = exercise
+        case .sleep: points = sleep
+        default: return .noData
+        }
+        return points.isEmpty ? .noData : .available
+    }
 
     static let placeholder = HealthTrendSummary(
         steps: Self.points(start: 4200, values: [0, 180, 420, 360, 820, 760, 940, 1200, 1080, 1360, 1580, 1420, 1660, 1960, 1810, 2100, 2360, 2200, 2480, 2700, 2520, 2860, 3140, 2980, 3360, 3520, 3720, 3960, 4140, 4420]),

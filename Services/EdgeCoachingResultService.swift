@@ -191,6 +191,7 @@ private struct HealthSnapshotPayload: Encodable {
     var sleepHours: Double?
     var bodyMassKg: Double?
     var dietaryTotals: DietaryTotals
+    var metricAvailability: [String: HealthMetricAvailability]?
 
     init(snapshot: HealthSnapshot) {
         date = ISO8601DateFormatter().string(from: snapshot.date)
@@ -200,6 +201,7 @@ private struct HealthSnapshotPayload: Encodable {
         sleepHours = snapshot.sleepHours
         bodyMassKg = snapshot.bodyMassKg
         dietaryTotals = snapshot.dietaryTotals
+        metricAvailability = snapshot.metricAvailability
     }
 }
 

@@ -3,7 +3,13 @@ import SwiftUI
 struct WorkoutCoachView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var isLoadingPlan = false
+    @State private var isEditingReadiness = false
+    @State private var isShowingSession = false
+    @State private var sessionOutcome: WorkoutSessionOutcome?
+    @State private var sessionWorkoutResult: WorkoutCoachResult?
     @State private var energyLevel = 3.0
     @State private var sorenessLevel = 1.0
     @State private var availableMinutes = 30.0
@@ -43,7 +49,7 @@ struct WorkoutCoachView: View {
             ScrollViewReader { scrollProxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        if !hasSavedWorkoutContextToday {
+                        if !hasSavedWorkoutContextToday || isEditingReadiness {
                             header
                             readinessCheck
                         }
@@ -55,13 +61,13 @@ struct WorkoutCoachView: View {
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(BrandColors.gold)
+                                .foregroundStyle(BrandColors.error)
                                 .id(WorkoutScrollTarget.errorMessage)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 24)
-                    .padding(.bottom, hasSavedWorkoutContextToday ? 24 : 112)
+                    .padding(.bottom, hasSavedWorkoutContextToday && !isEditingReadiness ? 24 : 112)
                 }
                 .onChange(of: shouldScrollToWorkoutResult) { _, shouldScroll in
                     guard shouldScroll else {
@@ -70,7 +76,7 @@ struct WorkoutCoachView: View {
 
                     shouldScrollToWorkoutResult = false
                     triggerWorkoutResultHighlight()
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
                         scrollProxy.scrollTo(WorkoutScrollTarget.workoutRoutine, anchor: .top)
                     }
                 }
@@ -80,7 +86,7 @@ struct WorkoutCoachView: View {
                     }
 
                     shouldScrollToWorkoutError = false
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
                         scrollProxy.scrollTo(WorkoutScrollTarget.errorMessage, anchor: .center)
                     }
                 }
@@ -90,9 +96,17 @@ struct WorkoutCoachView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if hasSavedWorkoutContextToday {
+                    ToolbarItem(placement: .topBarLeading) {
+                        if !isEditingReadiness {
+                            Button("Update readiness") { isEditingReadiness = true }
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") {
-                            dismiss()
+                        Button(isEditingReadiness ? "Cancel changes" : "Done") {
+                            if isEditingReadiness {
+                                applyLatestWorkoutContext()
+                                isEditingReadiness = false
+                            } else { dismiss() }
                         }
                         .foregroundStyle(BrandColors.evergreen)
                     }
@@ -110,23 +124,35 @@ struct WorkoutCoachView: View {
             }
             .task {
                 if hasSavedWorkoutContextToday {
-                    await appState.refreshWorkoutCoachResult()
+                    await refreshCurrentPlan()
                 } else if appState.workoutCoachResult != nil {
                     await appState.refreshWorkoutLog()
                 }
             }
-            .sheet(isPresented: $isShowingWorkoutLog) {
-                if let workoutResult = appState.workoutCoachResult {
+            .sheet(isPresented: $isShowingWorkoutLog, onDismiss: {
+                sessionOutcome = nil
+                sessionWorkoutResult = nil
+            }) {
+                if let workoutResult = sessionOutcome != nil ? sessionWorkoutResult : appState.workoutCoachResult {
                     WorkoutLogEditorView(
                         workoutResult: workoutResult,
-                        existingLog: appState.workoutLog
+                        existingLog: appState.workoutLog?.workoutResultId == workoutResult.id ? appState.workoutLog : nil,
+                        sessionOutcome: sessionOutcome
                     ) { log in
                         try await appState.saveWorkoutLog(log)
                     }
                 }
             }
+            .sheet(isPresented: $isShowingSession, onDismiss: {
+                if sessionOutcome != nil { isShowingWorkoutLog = true }
+            }) {
+                WorkoutSessionView(plan: sessionWorkoutResult?.plan ?? workoutPlan) { outcome in
+                    sessionOutcome = outcome
+                    isShowingSession = false
+                }
+            }
             .safeAreaInset(edge: .bottom) {
-                if !hasSavedWorkoutContextToday {
+                if !hasSavedWorkoutContextToday || isEditingReadiness {
                     StickyActionBar {
                         Button {
                             Task {
@@ -139,7 +165,7 @@ struct WorkoutCoachView: View {
                                     ProgressView()
                                         .tint(.white)
                                 } else {
-                                    Text("Get Today's Workout")
+                                    Text(isEditingReadiness ? "Update today’s workout" : "Get Today’s Workout")
                                 }
                                 Spacer()
                             }
@@ -157,7 +183,7 @@ struct WorkoutCoachView: View {
             BrandIconBadge(
                 systemImage: "figure.strengthtraining.traditional",
                 foregroundColor: .white,
-                backgroundColor: BrandColors.evergreen
+                backgroundColor: BrandColors.buttonFill
             )
 
             VStack(alignment: .leading, spacing: 8) {
@@ -165,7 +191,7 @@ struct WorkoutCoachView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(BrandColors.evergreen)
 
-                Text("A quick pre-workout check helps Velora choose the right intensity before any workout coaching runs.")
+                Text("A quick check helps choose movement that fits your energy and available time.")
                     .font(.callout)
                     .lineSpacing(2)
                     .foregroundStyle(BrandColors.charcoal.opacity(0.74))
@@ -176,7 +202,7 @@ struct WorkoutCoachView: View {
     }
 
     private var readinessCheck: some View {
-        SectionPanel(title: "Before workout", subtitle: "Keep this quick. These are the only fields needed for now.") {
+        SectionPanel(title: "How do you feel?", subtitle: isEditingReadiness ? "Adjust today’s plan. Previously logged workouts stay in your history." : "Choose what feels accurate today.") {
             VStack(spacing: 18) {
                 workoutSlider(title: "Energy", value: $energyLevel, range: 1...5, suffix: "/5")
                 workoutSlider(title: "Soreness", value: $sorenessLevel, range: 0...5, suffix: "/5")
@@ -195,7 +221,7 @@ struct WorkoutCoachView: View {
                     .frame(minHeight: 96)
                     .scrollContentBackground(.hidden)
                     .padding(8)
-                    .background(.white)
+                    .background(BrandColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -282,7 +308,7 @@ struct WorkoutCoachView: View {
     }
 
     private var workoutRoutine: some View {
-        SectionPanel(title: hasSavedWorkoutContextToday ? "Today's workout" : "Workout preview", subtitle: hasSavedWorkoutContextToday ? appState.workoutCoachResultStatus : "Local preview. AI is not called here.") {
+        SectionPanel(title: hasSavedWorkoutContextToday ? "Today’s workout" : "Workout preview", subtitle: hasSavedWorkoutContextToday ? appState.workoutCoachResultStatus : "An initial suggestion based on your preferences. Save your readiness for today’s full plan.") {
             if hasSavedWorkoutContextToday {
                 MetricRow(label: "Readiness", value: "Energy \(Int(energyLevel))/5, soreness \(Int(sorenessLevel))/5")
                 MetricRow(label: "Time", value: "\(Int(availableMinutes)) min")
@@ -303,7 +329,7 @@ struct WorkoutCoachView: View {
                 BrandIconBadge(
                     systemImage: workoutPlan.systemImage,
                     foregroundColor: .white,
-                    backgroundColor: BrandColors.violet
+                    backgroundColor: BrandColors.accentFill
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -341,12 +367,31 @@ struct WorkoutCoachView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if hasSavedWorkoutContextToday {
+                if appState.workoutCoachResult != nil && appState.workoutLog == nil && !isEditingReadiness {
+                    Button {
+                        sessionOutcome = nil
+                        sessionWorkoutResult = appState.workoutCoachResult
+                        isShowingSession = true
+                    } label: {
+                        Label("Start guided session", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isLoadingPlan)
+                }
                 Divider()
                     .overlay(BrandColors.sage.opacity(0.45))
 
                 if appState.workoutCoachResult == nil {
-                    ProgressView()
-                        .tint(BrandColors.violet)
+                    if isSaving || isLoadingPlan {
+                        ProgressView("Preparing your workout")
+                            .tint(BrandColors.violet)
+                    } else {
+                        Text("Your workout is not available yet. Your saved readiness is safe.")
+                            .font(.subheadline)
+                        Button("Try again") { Task { await refreshCurrentPlan() } }
+                            .buttonStyle(SecondaryCapsuleButtonStyle())
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         WorkoutListSection(title: "Warm up", items: workoutPlan.warmup)
@@ -387,7 +432,9 @@ struct WorkoutCoachView: View {
                     .foregroundStyle(BrandColors.violet)
             }
 
-            Slider(value: value, in: range, step: step)
+            Slider(value: value, in: range, step: step) { Text(title) }
+                .labelsHidden()
+                .accessibilityValue("\(Int(value.wrappedValue))\(suffix)")
                 .tint(BrandColors.violet)
         }
     }
@@ -431,6 +478,13 @@ struct WorkoutCoachView: View {
             try await appState.saveCheckIn(checkIn)
             didSaveContext = true
             await appState.refreshWorkoutCoachResult()
+            guard appState.workoutCoachResult?.checkInId == checkIn.id else {
+                errorMessage = "Your readiness was saved, but the updated plan is not ready. Try again when you have a connection."
+                isEditingReadiness = true
+                shouldScrollToWorkoutError = true
+                return
+            }
+            isEditingReadiness = false
             AppHaptics.success()
             shouldScrollToWorkoutResult = true
         } catch {
@@ -440,7 +494,18 @@ struct WorkoutCoachView: View {
         }
     }
 
+    private func refreshCurrentPlan() async {
+        guard !isLoadingPlan else { return }
+        isLoadingPlan = true
+        defer { isLoadingPlan = false }
+        await appState.refreshWorkoutCoachResult()
+        if appState.workoutCoachResult == nil {
+            errorMessage = "The workout could not be prepared. You can retry or update your readiness."
+        }
+    }
+
     private func triggerWorkoutResultHighlight() {
+        guard !reduceMotion else { return }
         isWorkoutResultHighlighted = true
         Task {
             try? await Task.sleep(for: .milliseconds(900))
@@ -480,21 +545,22 @@ private struct WorkoutLogEditorView: View {
     init(
         workoutResult: WorkoutCoachResult,
         existingLog: WorkoutLog?,
+        sessionOutcome: WorkoutSessionOutcome? = nil,
         onSave: @escaping (WorkoutLog) async throws -> Void
     ) {
         self.workoutResult = workoutResult
         self.existingLog = existingLog
         self.onSave = onSave
 
-        _status = State(initialValue: existingLog?.status ?? .completed)
-        _actualDurationMinutes = State(initialValue: existingLog?.actualDurationMinutes ?? workoutResult.plan.estimatedDurationMinutes)
+        _status = State(initialValue: existingLog?.status ?? sessionOutcome?.status ?? .completed)
+        _actualDurationMinutes = State(initialValue: existingLog?.actualDurationMinutes ?? sessionOutcome?.durationMinutes ?? workoutResult.plan.estimatedDurationMinutes)
         _difficultyRating = State(initialValue: Double(existingLog?.difficultyRating ?? 5))
         _fatigueRating = State(initialValue: Double(existingLog?.fatigueRating ?? 5))
         _painLevel = State(initialValue: existingLog?.painLevel ?? .none)
         _painNote = State(initialValue: existingLog?.painNote ?? "")
-        _skippedExercises = State(initialValue: Set(existingLog?.skippedExercises ?? []))
+        _skippedExercises = State(initialValue: Set(existingLog?.skippedExercises ?? sessionOutcome?.skippedExercises ?? []))
         _postWorkoutEnergyLevel = State(initialValue: Double(existingLog?.postWorkoutEnergyLevel ?? 3))
-        _reflectionNote = State(initialValue: existingLog?.reflectionNote ?? "")
+        _reflectionNote = State(initialValue: existingLog?.reflectionNote ?? sessionOutcome?.reflectionNote ?? "")
     }
 
     var body: some View {
@@ -549,7 +615,7 @@ private struct WorkoutLogEditorView: View {
                                                 .foregroundStyle(skippedExercises.contains(name) ? BrandColors.evergreen : BrandColors.sage)
                                         }
                                         .padding(12)
-                                        .background(.white)
+                                        .background(BrandColors.surface)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 8)
@@ -557,6 +623,8 @@ private struct WorkoutLogEditorView: View {
                                         )
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityValue(skippedExercises.contains(name) ? "Skipped" : "Included")
+                                    .accessibilityAddTraits(skippedExercises.contains(name) ? [.isSelected] : [])
                                 }
                             }
                         }
@@ -570,7 +638,7 @@ private struct WorkoutLogEditorView: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(BrandColors.gold)
+                            .foregroundStyle(BrandColors.error)
                     }
 
                     Button {
@@ -641,7 +709,7 @@ private struct WorkoutLogEditorView: View {
                 .frame(minHeight: minHeight)
                 .scrollContentBackground(.hidden)
                 .padding(8)
-                .background(.white)
+                .background(BrandColors.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
@@ -778,7 +846,7 @@ private struct WorkoutExerciseMetaRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(.white)
+        .background(BrandColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }

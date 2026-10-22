@@ -3,9 +3,11 @@ import UIKit
 
 struct TodayView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isShowingMealJournal = false
+    @State private var isShowingProgress = false
     @State private var isShowingMealReview = false
-    @State private var selectedAction: TodayQuickAction = .scanMeal
-    @State private var isActionCarouselCompact = false
     @State private var isShowingSettings = false
     @State private var isShowingDietCoach = false
     @State private var isShowingWorkoutCoach = false
@@ -18,7 +20,6 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 22) {
                         topActionArea
                         heroCard
-                        dailyRecap
                         healthSummary(scrollProxy: proxy)
                         if let todayBanner {
                             InlineStatusBanner(
@@ -26,53 +27,34 @@ struct TodayView: View {
                                 message: todayBanner.message,
                                 systemImage: todayBanner.systemImage
                             )
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                         }
                         mealsToday
                         coachCards
                             .id(ScrollTarget.coachCards)
+                        DisclosureGroup("More about today") { dailyRecap.padding(.top, 12) }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(BrandColors.charcoal)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.top, 30)
+                    .padding(.top, 12)
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await refreshDashboard()
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8)
-                        .onChanged { _ in
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                isActionCarouselCompact = true
-                            }
-                        }
-                        .onEnded { _ in
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86).delay(0.18)) {
-                                isActionCarouselCompact = false
-                            }
-                        }
-                )
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    TodayActionCarousel(
-                        selectedAction: $selectedAction,
-                        isCompact: isActionCarouselCompact,
-                        onTapSelected: performSelectedAction
-                    )
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                .white.opacity(0),
-                                Color(red: 0.97, green: 0.95, blue: 1.0).opacity(0.92),
-                                Color(red: 0.97, green: 0.95, blue: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
+                    HStack(alignment: .top, spacing: 8) {
+                        dockAction("Food coach", systemImage: "leaf") { isShowingDietCoach = true }
+                        dockAction("Scan meal", systemImage: "camera.fill", prominent: true) { isShowingMealReview = true }
+                        dockAction("Workout", systemImage: "figure.strengthtraining.traditional") { isShowingWorkoutCoach = true }
+                    }
+                    // Keep persistent navigation usable like a system tab bar; content retains full text scaling.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial)
                 }
                 .background(BrandBackground())
             }
@@ -96,6 +78,12 @@ struct TodayView: View {
                 WorkoutCoachView()
                     .environmentObject(appState)
             }
+            .sheet(isPresented: $isShowingMealJournal) {
+                MealJournalView().environmentObject(appState)
+            }
+            .sheet(isPresented: $isShowingProgress) {
+                WellnessProgressView().environmentObject(appState)
+            }
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView()
                     .environmentObject(appState)
@@ -104,25 +92,53 @@ struct TodayView: View {
     }
 
     private var topActionArea: some View {
-        HStack {
-            Spacer()
-
-            Button {
-                isShowingSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 19, weight: .semibold))
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Today")
+                    .font(.largeTitle.bold())
                     .foregroundStyle(BrandColors.evergreen)
-                    .frame(width: 54, height: 54)
-                    .background(.white.opacity(0.88))
-                    .clipShape(Circle())
-                    .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 18, y: 10)
+                    .accessibilityAddTraits(.isHeader)
+                Text(Date.now, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.75))
             }
-            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            Button { isShowingProgress = true } label: {
+                Image(systemName: "chart.bar.xaxis")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Weekly progress")
+            Button { isShowingSettings = true } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
             .accessibilityLabel("Settings")
         }
-        .frame(height: 48)
-        .padding(.top, 18)
+        .foregroundStyle(BrandColors.evergreen)
+        .buttonStyle(.plain)
+    }
+
+    private func dockAction(_ title: String, systemImage: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.title3.weight(.semibold))
+                    .frame(height: 26)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .padding(.vertical, 6)
+            .foregroundStyle(prominent ? Color.white : BrandColors.evergreen)
+            .background(prominent ? BrandColors.buttonFill : .clear)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private var heroCard: some View {
@@ -133,61 +149,25 @@ struct TodayView: View {
             mealRecords: appState.mealRecords,
             latestCheckIn: appState.latestCheckIn
         )
-
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 14) {
-                VeloraMark(size: 54)
-                Text(content.badgeText)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(BrandColors.violet)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(BrandColors.sage.opacity(0.42))
-                    .clipShape(Capsule())
-                Spacer()
-            }
-
+        return VStack(alignment: .leading, spacing: 10) {
             Text(content.greetingText)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(BrandColors.violet)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(content.title)
-                .font(.system(size: 33, weight: .bold, design: .rounded))
+            Text(content.title.replacingOccurrences(of: "\n", with: " "))
+                .font(.title2.bold())
                 .foregroundStyle(BrandColors.evergreen)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-
+                .accessibilityAddTraits(.isHeader)
             Text(content.subtitle)
-                .font(.system(size: 18, weight: .medium, design: .rounded))
-                .lineSpacing(5)
-                .foregroundStyle(BrandColors.charcoal.opacity(0.68))
+                .font(.body)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
-
             Label(content.statusText, systemImage: content.systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(content.statusTint)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(content.statusBackground)
-                .clipShape(Capsule())
+                .font(.caption.weight(.medium))
+                .foregroundStyle(BrandColors.charcoal.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .fill(.white.opacity(0.82))
-                HeroCurveDecoration()
-                    .stroke(.white.opacity(0.82), lineWidth: 1)
-                    .offset(x: 40, y: 8)
-                HeroCurveDecoration()
-                    .stroke(BrandColors.sage.opacity(0.50), lineWidth: 1)
-                    .offset(x: 78, y: -42)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 30, y: 18)
+        .panelStyle()
     }
 
     private var dailyRecap: some View {
@@ -236,7 +216,7 @@ struct TodayView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.92))
+        .background(BrandColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -253,7 +233,7 @@ struct TodayView: View {
                     .minimumScaleFactor(0.82)
                 Spacer()
                 Button {
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
                         scrollProxy.scrollTo(ScrollTarget.coachCards, anchor: .top)
                     }
                 } label: {
@@ -271,7 +251,7 @@ struct TodayView: View {
                 .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 WellnessMetricCard(metric: .steps(appState.healthSnapshot, appState.healthTrends))
                 WellnessMetricCard(metric: .activeEnergy(appState.healthSnapshot, appState.healthTrends))
                 WellnessMetricCard(metric: .exercise(appState.healthSnapshot, appState.healthTrends))
@@ -288,8 +268,7 @@ struct TodayView: View {
         let latestPhotoPath = appState.mealRecords.sorted { $0.capturedAt > $1.capturedAt }.first?.displayPhotoPath
 
         return Button {
-            selectedAction = .scanMeal
-            isShowingMealReview = true
+            isShowingMealJournal = true
         } label: {
             HStack(spacing: 12) {
                 BrandIconBadge(systemImage: "takeoutbag.and.cup.and.straw", foregroundColor: BrandColors.evergreen)
@@ -299,7 +278,7 @@ struct TodayView: View {
                     Text("Meals today")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(BrandColors.evergreen)
-                    Text(appState.hasSavedMealsToday ? "Great choice! \(mealCount) meals logged" : "Log your meal today")
+                    Text(appState.hasSavedMealsToday ? "\(mealCount) meals logged · View journal" : "Open your meal journal")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(BrandColors.charcoal.opacity(0.68))
                         .lineLimit(1)
@@ -322,7 +301,7 @@ struct TodayView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 112)
-            .background(.white.opacity(0.92))
+            .background(BrandColors.surface)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .shadow(color: BrandColors.evergreen.opacity(0.08), radius: 22, y: 12)
         }
@@ -339,6 +318,13 @@ struct TodayView: View {
                     .foregroundStyle(BrandColors.violet)
             }
 
+            if appState.coachCards.isEmpty {
+                SectionPanel(title: "Start with one small step") {
+                    Text("Save a meal or check your workout readiness. Your daily guidance will appear here as more information becomes available.")
+                        .font(.body)
+                        .foregroundStyle(BrandColors.charcoal.opacity(0.82))
+                }
+            }
             ForEach(appState.coachCards) { card in
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
@@ -360,6 +346,15 @@ struct TodayView: View {
                     Text(card.action)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(BrandColors.evergreen)
+                    if !card.whyThisToday.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        DisclosureGroup("Why this suggestion") {
+                            Text(card.whyThisToday)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.charcoal.opacity(0.82))
+                                .padding(.top, 8)
+                        }
+                        .font(.subheadline)
+                    }
 
                     Button {
                         performCoachCardAction(for: card.type)
@@ -381,7 +376,7 @@ struct TodayView: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 24, weight: .bold, design: .rounded))
+            .font(.title2.bold())
             .foregroundStyle(BrandColors.evergreen)
     }
 
@@ -403,7 +398,7 @@ struct TodayView: View {
             message: "\(mealName) added: \(calories) kcal and \(protein)g protein."
         )
 
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88)) {
             todayBanner = banner
         }
 
@@ -413,35 +408,20 @@ struct TodayView: View {
                 return
             }
 
-            withAnimation(.easeOut(duration: 0.22)) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                 todayBanner = nil
             }
         }
     }
 
-    private func performSelectedAction() {
-        switch selectedAction {
-        case .scanMeal:
-            isShowingMealReview = true
-        case .dietCoach:
-            isShowingDietCoach = true
-        case .workoutCoach:
-            isShowingWorkoutCoach = true
+    private func performCoachCardAction(for type: CoachCardType) {
+        switch type {
+        case .food: isShowingDietCoach = true
+        case .workout: isShowingWorkoutCoach = true
+        case .lifestyle: isShowingProgress = true
         }
     }
 
-    private func performCoachCardAction(for type: CoachCardType) {
-        switch type {
-        case .food:
-            selectedAction = .scanMeal
-            isShowingMealReview = true
-        case .workout:
-            selectedAction = .workoutCoach
-            isShowingWorkoutCoach = true
-        case .lifestyle:
-            isShowingSettings = true
-        }
-    }
 }
 
 private enum ScrollTarget {
@@ -473,13 +453,14 @@ private struct TodayHeroContent {
         latestCheckIn: CheckIn?
     ) -> TodayHeroContent {
         let greetingText = greeting(firstName: firstName)
+        let latestCheckIn = latestCheckIn.flatMap { Calendar.current.isDateInToday($0.checkedInAt) ? $0 : nil }
 
         if case .refreshing = healthState {
             return TodayHeroContent(
                 badgeText: "Syncing",
                 greetingText: greetingText,
                 title: "Refreshing\nyour day.",
-                subtitle: "Velora is pulling in your latest health context before tightening today’s guidance.",
+                subtitle: "Updating your activity, sleep, and meal information.",
                 statusText: healthState.heroStatusText,
                 systemImage: healthState.systemImage,
                 statusTint: healthState.heroTint,
@@ -513,7 +494,7 @@ private struct TodayHeroContent {
             )
         }
 
-        if let sleepHours = healthSnapshot.sleepHours, sleepHours < 6.5 {
+        if let sleepHours = healthSnapshot.value(for: .sleep), sleepHours < 6.5 {
             return TodayHeroContent(
                 badgeText: "Sleep",
                 greetingText: greetingText,
@@ -545,7 +526,7 @@ private struct TodayHeroContent {
                 badgeText: "Meals",
                 greetingText: greetingText,
                 title: "Food context\nis clearer.",
-                subtitle: "You have real meal data today, so Velora can make the next suggestion less generic.",
+                subtitle: "Your saved meals help shape a useful next step for today.",
                 statusText: "\(mealRecords.count) saved meals, \(Int(totals.proteinG))g protein",
                 systemImage: "fork.knife",
                 statusTint: BrandColors.evergreen,
@@ -625,7 +606,7 @@ private struct TodayRecapItem: Identifiable {
             )
         }
 
-        if let workoutResult {
+        if let workoutResult, Calendar.current.isDateInToday(workoutResult.resultDate) {
             items.append(
                 TodayRecapItem(
                     text: "Workout guidance is ready: \(workoutResult.plan.title) for about \(workoutResult.plan.estimatedDurationMinutes) minutes.",
@@ -638,9 +619,13 @@ private struct TodayRecapItem: Identifiable {
         if items.count < 3 {
             switch healthState {
             case .appleHealth:
+                let values = [
+                    healthSnapshot.value(for: .steps).map { "\(Int($0).formatted()) steps" },
+                    healthSnapshot.value(for: .exercise).map { "\(Int($0).formatted()) exercise minutes" }
+                ].compactMap { $0 }
                 items.append(
                     TodayRecapItem(
-                        text: "Apple Health is connected with \(healthSnapshot.steps.formatted()) steps and \(healthSnapshot.exerciseMinutes) exercise minutes today.",
+                        text: values.isEmpty ? "Apple Health is connected. No activity samples are available today." : "Apple Health has recorded \(values.joined(separator: " and ")) today.",
                         systemImage: "heart.text.square.fill",
                         tint: BrandColors.evergreen
                     )
@@ -695,51 +680,28 @@ private struct WellnessMetricCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 9) {
-                Image(systemName: metric.systemImage)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(BrandColors.evergreen)
-                    .frame(width: 38, height: 38)
-                    .background(BrandColors.sage.opacity(0.58))
-                    .clipShape(Circle())
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(metric.valueText)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(BrandColors.evergreen)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.62)
-                    Text(metric.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BrandColors.charcoal.opacity(0.62))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            HStack(alignment: .bottom) {
-                Text(metric.comparisonText)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(BrandColors.violet)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                Spacer(minLength: 4)
-                if metric.usesBars {
-                    MiniBarChart(values: metric.trendValues)
-                        .frame(width: 44, height: 30)
-                } else {
-                    MiniLineChart(values: metric.trendValues)
-                        .frame(width: 46, height: 28)
-                }
+            Label(metric.title, systemImage: metric.systemImage)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(BrandColors.charcoal.opacity(0.82))
+            Text(metric.valueText)
+                .font(.title2.bold())
+                .foregroundStyle(BrandColors.evergreen)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(metric.comparisonText)
+                .font(.caption)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
+            if metric.trendValues.count > 1 {
+                MiniLineChart(values: metric.trendValues)
+                    .frame(height: 24)
+                    .accessibilityHidden(true)
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, minHeight: 132, alignment: .leading)
-        .background(.white.opacity(0.92))
+        .background(BrandColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: BrandColors.evergreen.opacity(0.06), radius: 16, y: 8)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -749,81 +711,70 @@ private enum WellnessMetric {
     case exercise(HealthSnapshot, HealthTrendSummary)
     case sleep(HealthSnapshot, HealthTrendSummary)
 
+    var healthMetric: HealthMetric {
+        switch self {
+        case .steps: .steps
+        case .activeEnergy: .activeEnergy
+        case .exercise: .exercise
+        case .sleep: .sleep
+        }
+    }
+    var snapshot: HealthSnapshot {
+        switch self {
+        case .steps(let snapshot, _), .activeEnergy(let snapshot, _), .exercise(let snapshot, _), .sleep(let snapshot, _): snapshot
+        }
+    }
+    var points: [HealthMetricTrendPoint] {
+        switch self {
+        case .steps(_, let trends): trends.steps
+        case .activeEnergy(_, let trends): trends.activeEnergy
+        case .exercise(_, let trends): trends.exercise
+        case .sleep(_, let trends): trends.sleep
+        }
+    }
     var title: String {
         switch self {
-        case .steps:
-            "Steps"
-        case .activeEnergy:
-            "Active energy"
-        case .exercise:
-            "Exercise"
-        case .sleep:
-            "Sleep"
+        case .steps: "Steps"
+        case .activeEnergy: "Active energy"
+        case .exercise: "Exercise"
+        case .sleep: "Sleep"
         }
     }
-
     var valueText: String {
+        guard let value = snapshot.value(for: healthMetric) else { return "No data" }
+        return formatted(value)
+    }
+    private func formatted(_ value: Double) -> String {
         switch self {
-        case .steps(let snapshot, _):
-            snapshot.steps.formatted()
-        case .activeEnergy(let snapshot, _):
-            "\(Int(snapshot.activeEnergyKcal)) kcal"
-        case .exercise(let snapshot, _):
-            "\(snapshot.exerciseMinutes) min"
-        case .sleep(let snapshot, _):
-            snapshot.sleepHours.map { "\($0.formatted(.number.precision(.fractionLength(1)))) hr" } ?? "7.1 hr"
+        case .steps: return Int(value.rounded()).formatted()
+        case .activeEnergy: return "\(Int(value.rounded()).formatted()) kcal"
+        case .exercise: return "\(Int(value.rounded()).formatted()) min"
+        case .sleep: return "\(value.formatted(.number.precision(.fractionLength(1)))) hr"
         }
     }
-
     var systemImage: String {
         switch self {
-        case .steps:
-            "figure.walk"
-        case .activeEnergy:
-            "flame"
-        case .exercise:
-            "timer"
-        case .sleep:
-            "moon"
+        case .steps: "figure.walk"
+        case .activeEnergy: "flame"
+        case .exercise: "timer"
+        case .sleep: "moon"
         }
     }
-
     var comparisonText: String {
-        switch self {
-        case .steps:
-            "▲ 12% vs yesterday"
-        case .activeEnergy:
-            "▲ 8% vs yesterday"
-        case .exercise:
-            "▲ 15% vs yesterday"
-        case .sleep:
-            "▲ 6% vs yesterday"
+        guard let current = snapshot.value(for: healthMetric) else { return "No Health samples available" }
+        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: snapshot.date),
+              let previous = points.last(where: { Calendar.current.isDate($0.date, inSameDayAs: yesterday) })?.value else {
+            return "No yesterday comparison yet"
         }
+        guard previous > 0 else { return "Yesterday: \(formatted(previous))" }
+        let change = WeeklyWellnessSummary.percentageChange(current: current, previous: previous) ?? 0
+        let sign = change > 0 ? "+" : ""
+        return "\(sign)\(Int(change.rounded()))% vs yesterday’s total"
     }
-
     var trendValues: [Double] {
-        let values: [Double]
-        switch self {
-        case .steps(_, let trends):
-            values = trends.steps.map(\.value)
-        case .activeEnergy(_, let trends):
-            values = trends.activeEnergy.map(\.value)
-        case .exercise(_, let trends):
-            values = trends.exercise.map(\.value)
-        case .sleep(_, let trends):
-            values = trends.sleep.map(\.value)
-        }
-
-        return Array(values.suffix(12))
-    }
-
-    var usesBars: Bool {
-        switch self {
-        case .exercise, .sleep:
-            true
-        case .steps, .activeEnergy:
-            false
-        }
+        let calendar = Calendar.current
+        let earliest = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: snapshot.date)) ?? snapshot.date
+        return points.filter { $0.date >= earliest && $0.date <= snapshot.date }.sorted { $0.date < $1.date }.map(\.value)
     }
 }
 
@@ -863,7 +814,6 @@ private struct MiniBarChart: View {
     }
 
     private var normalizedValues: [Double] {
-        let values = values.isEmpty ? [0.3, 0.5, 0.42, 0.64, 0.54, 0.78, 0.62] : values
         let maxValue = values.max() ?? 1
         let minValue = values.min() ?? 0
         let range = max(maxValue - minValue, 1)
@@ -876,7 +826,7 @@ private struct TrendLineShape: Shape {
     var values: [Double]
 
     func path(in rect: CGRect) -> Path {
-        let values = values.count > 1 ? values : [0.3, 0.55, 0.48, 0.70, 0.62, 0.86]
+        guard values.count > 1 else { return Path() }
         let maxValue = values.max() ?? 1
         let minValue = values.min() ?? 0
         let range = max(maxValue - minValue, 1)
@@ -985,211 +935,15 @@ private struct HeroCurveDecoration: Shape {
     }
 }
 
-private struct TodayActionCarousel: View {
-    @Binding var selectedAction: TodayQuickAction
-    var isCompact: Bool
-    var onTapSelected: () -> Void
-
-    @GestureState private var dragTranslation: CGFloat = 0
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 46, style: .continuous)
-                .fill(.white.opacity(0.90))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 46, style: .continuous)
-                        .stroke(.white.opacity(0.72), lineWidth: 1)
-                )
-                .shadow(color: BrandColors.evergreen.opacity(0.10), radius: 20, y: 10)
-                .padding(.top, isCompact ? 24 : 30)
-
-            HStack(spacing: 10) {
-                sideAction(selectedAction.previous)
-                CarouselDots(activeSide: .left)
-                Spacer(minLength: 80)
-                CarouselDots(activeSide: .right)
-                sideAction(selectedAction.next)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, isCompact ? 40 : 50)
-
-            VStack(spacing: 6) {
-                Button(action: onTapSelected) {
-                    Image(systemName: selectedAction.systemImage)
-                        .font(.system(size: isCompact ? 26 : 30, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: isCompact ? 72 : 82, height: isCompact ? 72 : 82)
-                        .background(
-                            LinearGradient(
-                                colors: [BrandColors.violet, BrandColors.evergreen],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(.white, lineWidth: 6))
-                        .shadow(color: BrandColors.violet.opacity(0.28), radius: 16, y: 8)
-                }
-                .buttonStyle(.plain)
-
-                if !isCompact {
-                    Text(selectedAction.title)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(BrandColors.evergreen)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                }
-            }
-            .offset(x: dragTranslation * 0.08)
-        }
-        .frame(height: isCompact ? 112 : 138)
-        .gesture(
-            DragGesture(minimumDistance: 16)
-                .updating($dragTranslation) { value, state, _ in
-                    state = value.translation.width
-                }
-                .onEnded { value in
-                    guard abs(value.translation.width) > 34 else {
-                        return
-                    }
-
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                        if value.translation.width < 0 {
-                            selectedAction = selectedAction.next
-                        } else {
-                            selectedAction = selectedAction.previous
-                        }
-                    }
-                }
-        )
-        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: selectedAction)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isCompact)
-    }
-
-    private func sideAction(_ action: TodayQuickAction) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                selectedAction = action
-            }
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: action.systemImage)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(BrandColors.evergreen)
-                    .frame(width: 48, height: 48)
-                    .background(.white.opacity(0.78))
-                    .clipShape(Circle())
-                    .shadow(color: BrandColors.evergreen.opacity(0.07), radius: 14, y: 8)
-
-                if !isCompact {
-                    Text(action.title)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(BrandColors.evergreen.opacity(0.78))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.74)
-                }
-            }
-            .frame(width: 66)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(action.title)
-    }
-}
-
-private struct CarouselDots: View {
-    enum Side {
-        case left
-        case right
-    }
-
-    var activeSide: Side
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(activeSide == .left ? BrandColors.violet : BrandColors.sage)
-                .frame(width: 7, height: 7)
-            Circle()
-                .fill(activeSide == .right ? BrandColors.violet : BrandColors.sage)
-                .frame(width: 7, height: 7)
-        }
-    }
-}
-
-private enum TodayQuickAction: Int, CaseIterable, Identifiable {
-    case dietCoach
-    case scanMeal
-    case workoutCoach
-
-    var id: Int {
-        rawValue
-    }
-
-    var title: String {
-        switch self {
-        case .scanMeal:
-            "Scan Meal"
-        case .dietCoach:
-            "Diet Coach"
-        case .workoutCoach:
-            "Workout"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .scanMeal:
-            "camera.fill"
-        case .dietCoach:
-            "leaf"
-        case .workoutCoach:
-            "dumbbell"
-        }
-    }
-
-    var next: TodayQuickAction {
-        let nextRawValue = (rawValue + 1) % Self.allCases.count
-        return Self(rawValue: nextRawValue) ?? .scanMeal
-    }
-
-    var previous: TodayQuickAction {
-        let previousRawValue = (rawValue - 1 + Self.allCases.count) % Self.allCases.count
-        return Self(rawValue: previousRawValue) ?? .scanMeal
-    }
-}
-
 private extension CoachCardType {
     var systemImage: String {
-        switch self {
-        case .food:
-            "fork.knife"
-        case .workout:
-            "figure.strengthtraining.traditional"
-        case .lifestyle:
-            "leaf"
-        }
+        switch self { case .food: "fork.knife"; case .workout: "figure.strengthtraining.traditional"; case .lifestyle: "leaf" }
     }
-
     var actionTitle: String {
-        switch self {
-        case .food:
-            "Scan a meal"
-        case .workout:
-            "Open workout"
-        case .lifestyle:
-            "Open settings"
-        }
+        switch self { case .food: "Open food coach"; case .workout: "Open workout"; case .lifestyle: "View weekly progress" }
     }
-
     var actionSystemImage: String {
-        switch self {
-        case .food:
-            "camera.fill"
-        case .workout:
-            "dumbbell.fill"
-        case .lifestyle:
-            "gearshape.fill"
-        }
+        switch self { case .food: "leaf"; case .workout: "figure.strengthtraining.traditional"; case .lifestyle: "chart.bar.xaxis" }
     }
 }
 
@@ -1264,7 +1018,7 @@ private extension HealthDataState {
         case .refreshing:
             "Velora is checking your latest Health data."
         case .appleHealth:
-            "Health data is connected. Reviewed meal nutrition saves automatically when Apple Health allows writes."
+            "Available Health data is shown in your dashboard. Choose whether to save each meal’s reviewed nutrition to Apple Health."
         case .unavailable(let message):
             message
         }
@@ -1354,10 +1108,25 @@ struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
+    @State private var originalSettings: UserSettings?
+    @State private var originalProfile: UserProfile?
+    @State private var isShowingDiscardConfirmation = false
+    @State private var isShowingSignOutConfirmation = false
     @State private var settings: UserSettings?
     @State private var profile: UserProfile?
     @State private var isSaving = false
+    @State private var isUpdatingPassword = false
     @State private var statusMessage: String?
+    @State private var statusIsError = false
+    @State private var heightInput = ""
+    @State private var weightInput = ""
+    @State private var originalHeightInput = ""
+    @State private var originalWeightInput = ""
+    @State private var heightWasEdited = false
+    @State private var weightWasEdited = false
+    @State private var newPassword = ""
+    @State private var confirmNewPassword = ""
+    @State private var passwordStatusMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -1366,9 +1135,12 @@ struct SettingsView: View {
                     header
 
                     if let binding = settingsBinding {
+                        passwordSection
                         appleHealthStatus
                         preferences(settings: binding)
                         if let profileBinding {
+                            personalPreferences(profile: profileBinding, units: binding.wrappedValue.unitSystem)
+                            foodAndCoachingPreferences(profile: profileBinding)
                             workoutPreferences(profile: profileBinding)
                         }
                         account
@@ -1381,10 +1153,11 @@ struct SettingsView: View {
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(BrandColors.violet)
+                            .foregroundStyle(statusIsError ? BrandColors.error : BrandColors.violet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .disabled(isSaving || isUpdatingPassword)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 22)
             }
@@ -1394,8 +1167,9 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") {
-                        dismiss()
+                        if hasUnsavedChanges { isShowingDiscardConfirmation = true } else { dismiss() }
                     }
+                    .disabled(isSaving || isUpdatingPassword)
                     .foregroundStyle(BrandColors.evergreen)
                 }
 
@@ -1404,7 +1178,7 @@ struct SettingsView: View {
                         Task { await saveSettings() }
                     }
                     .foregroundStyle(BrandColors.violet)
-                    .disabled(isSaving || settings == nil)
+                    .disabled(isSaving || isUpdatingPassword || settings == nil || !measurementInputsAreValid)
                 }
             }
             .task {
@@ -1412,8 +1186,34 @@ struct SettingsView: View {
                 await appState.refreshNutritionWriteAuthorizationStatus()
                 settings = appState.userSettings
                 profile = appState.profile
+                originalSettings = settings
+                originalProfile = profile
+                loadMeasurementInputs()
+            }
+            .onChange(of: settings?.unitSystem) { oldUnits, newUnits in
+                guard let oldUnits, let newUnits, oldUnits != newUnits else { return }
+                convertMeasurementInputs(to: newUnits)
+            }
+            .interactiveDismissDisabled(hasUnsavedChanges || isSaving || isUpdatingPassword)
+            .confirmationDialog("Discard your unsaved changes?", isPresented: $isShowingDiscardConfirmation, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("Use Save to keep preference changes before leaving.")
+            }
+            .confirmationDialog("Sign out and discard your unsaved changes?", isPresented: $isShowingSignOutConfirmation, titleVisibility: .visible) {
+                Button("Discard changes and sign out", role: .destructive) {
+                    Task { await signOut() }
+                }
+                Button("Keep editing", role: .cancel) {}
             }
         }
+    }
+
+    private var hasUnsavedChanges: Bool {
+        settings != originalSettings || profile != originalProfile
+            || heightInput != originalHeightInput || weightInput != originalWeightInput
+            || !newPassword.isEmpty || !confirmNewPassword.isEmpty
     }
 
     private var settingsBinding: Binding<UserSettings>? {
@@ -1507,8 +1307,45 @@ struct SettingsView: View {
         }
     }
 
+    private var passwordSection: some View {
+        SectionPanel(title: "Password", subtitle: "Reset the signed-in account password.") {
+            VStack(alignment: .leading, spacing: 14) {
+                SecureField("New password", text: $newPassword)
+                    .textContentType(.newPassword)
+                    .fieldStyle()
+
+                SecureField("Confirm new password", text: $confirmNewPassword)
+                    .textContentType(.newPassword)
+                    .fieldStyle()
+
+                if let passwordStatusMessage {
+                    Text(passwordStatusMessage)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(BrandColors.violet)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button {
+                    Task { await updatePassword() }
+                } label: {
+                    if isUpdatingPassword {
+                        ProgressView()
+                            .tint(BrandColors.violet)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Label("Reset password", systemImage: "key.fill")
+                            .font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(SecondaryCapsuleButtonStyle())
+                .disabled(!canUpdatePassword)
+            }
+        }
+    }
+
     private func preferences(settings: Binding<UserSettings>) -> some View {
-        SectionPanel(title: "Preferences", subtitle: "Manage units, Apple Health writeback, and sync.") {
+        SectionPanel(title: "Preferences", subtitle: "Manage your goal, units, and meal sync.") {
             VStack(spacing: 16) {
                 Picker("Goal", selection: settings.goal) {
                     ForEach(TargetBodyDirection.allCases) { goal in
@@ -1522,20 +1359,139 @@ struct SettingsView: View {
                     }
                 }
 
-                Toggle(
-                    "Automatically save meal nutrition to Apple Health",
-                    isOn: Binding(
-                        get: { !settings.wrappedValue.writebackConfirmationRequired },
-                        set: { settings.wrappedValue.writebackConfirmationRequired = !$0 }
-                    )
-                )
+                Toggle("Sync meals and photos", isOn: settings.syncEnabled)
                     .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
-
-                Toggle("Sync app data", isOn: settings.syncEnabled)
-                    .toggleStyle(SwitchToggleStyle(tint: BrandColors.violet))
+                Text("When off, meals stay on this device. Your profile and coaching settings still sync.")
+                    .font(.footnote)
+                    .foregroundStyle(BrandColors.charcoal.opacity(0.8))
             }
             .font(.callout.weight(.semibold))
             .foregroundStyle(BrandColors.charcoal)
+        }
+    }
+
+    private func personalPreferences(profile: Binding<UserProfile>, units: UnitSystem) -> some View {
+        SectionPanel(title: "Personal profile", subtitle: "Body details are optional. Leave them blank if you prefer.") {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Name")
+                    TextField("Your name", text: profile.displayName)
+                        .textContentType(.name)
+                        .fieldStyle()
+                        .accessibilityLabel("Name")
+                }
+
+                Picker("Age range", selection: profile.ageRange) {
+                    Text("Not provided").tag(Optional<AgeRange>.none)
+                    ForEach(AgeRange.allCases) { age in
+                        Text(age.rawValue).tag(Optional(age))
+                    }
+                }
+
+                Picker("Biological sex", selection: profile.sex) {
+                    Text("Not provided").tag(Optional<BiologicalSex>.none)
+                    ForEach(BiologicalSex.allCases) { sex in
+                        Text(sex.rawValue).tag(Optional(sex))
+                    }
+                }
+
+                measurementField(
+                    title: units == .imperial ? "Height in inches" : "Height in centimeters",
+                    text: Binding(get: { heightInput }, set: { heightInput = $0; heightWasEdited = true }),
+                    isValid: isOptionalMeasurementValid(heightInput)
+                )
+                measurementField(
+                    title: units == .imperial ? "Current weight in pounds" : "Current weight in kilograms",
+                    text: Binding(get: { weightInput }, set: { weightInput = $0; weightWasEdited = true }),
+                    isValid: isOptionalMeasurementValid(weightInput)
+                )
+
+                Picker("Activity level", selection: profile.activityLevel) {
+                    ForEach(ActivityLevel.allCases) { level in
+                        Text(level.rawValue).tag(level)
+                    }
+                }
+            }
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColors.charcoal)
+        }
+    }
+
+    private func foodAndCoachingPreferences(profile: Binding<UserProfile>) -> some View {
+        SectionPanel(title: "Food and coaching", subtitle: "Update preferences and notes whenever your routine changes.") {
+            VStack(alignment: .leading, spacing: 16) {
+                settingsTextList(title: "Food preferences", values: profile.dietaryPreferences, placeholder: "High protein, plant-forward")
+                settingsTextList(title: "Food restrictions or allergies", values: profile.dietaryRestrictions, placeholder: "Dairy-free, no pork")
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Typical meal schedule")
+                    TextField("For example, 3 meals a day", text: profile.typicalMealSchedule)
+                        .fieldStyle()
+                        .accessibilityLabel("Typical meal schedule")
+                }
+
+                Picker("Coaching tone", selection: profile.coachingTone) {
+                    ForEach(CoachingTone.allCases) { tone in
+                        Text(tone.rawValue).tag(tone)
+                    }
+                }
+
+                SettingsTextListEditor(
+                    title: "Important notes for your coach",
+                    values: profile.importantNotes,
+                    placeholder: "Add one note per line.",
+                    multiline: true
+                )
+            }
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColors.charcoal)
+        }
+    }
+
+    private func measurementField(title: String, text: Binding<String>, isValid: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+            TextField("Optional", text: text)
+                .keyboardType(.decimalPad)
+                .fieldStyle()
+                .accessibilityLabel(title)
+            if !isValid {
+                Text("Enter a number greater than zero, or leave this blank.")
+                    .font(.footnote)
+                    .foregroundStyle(BrandColors.error)
+            }
+        }
+    }
+
+    private var measurementInputsAreValid: Bool {
+        isOptionalMeasurementValid(heightInput) && isOptionalMeasurementValid(weightInput)
+    }
+
+    private func isOptionalMeasurementValid(_ input: String) -> Bool {
+        input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || (NutritionNumber.parse(input).map { $0 > 0 } ?? false)
+    }
+
+    private func loadMeasurementInputs() {
+        let units = settings?.unitSystem ?? .metric
+        heightInput = profile?.heightCm.map { NutritionNumber.format(units == .imperial ? $0 / 2.54 : $0) } ?? ""
+        weightInput = profile?.currentWeightKg.map { NutritionNumber.format(units == .imperial ? $0 * 2.2046226218 : $0) } ?? ""
+        originalHeightInput = heightInput
+        originalWeightInput = weightInput
+        heightWasEdited = false
+        weightWasEdited = false
+    }
+
+    private func convertMeasurementInputs(to newUnits: UnitSystem) {
+        if !heightWasEdited {
+            heightInput = profile?.heightCm.map { NutritionNumber.format(newUnits == .imperial ? $0 / 2.54 : $0) } ?? ""
+        } else if let value = NutritionNumber.parse(heightInput) {
+            heightInput = NutritionNumber.format(newUnits == .imperial ? value / 2.54 : value * 2.54)
+        }
+        if !weightWasEdited {
+            weightInput = profile?.currentWeightKg.map { NutritionNumber.format(newUnits == .imperial ? $0 * 2.2046226218 : $0) } ?? ""
+        } else if let value = NutritionNumber.parse(weightInput) {
+            weightInput = NutritionNumber.format(newUnits == .imperial ? value * 2.2046226218 : value / 2.2046226218)
         }
     }
 
@@ -1609,10 +1565,11 @@ struct SettingsView: View {
                     Text("Workout limitations")
                         .font(.callout.weight(.semibold))
                     TextEditor(text: profile.workoutLimitationsNote)
+                        .accessibilityLabel("Workout limitations")
                         .frame(minHeight: 86)
                         .scrollContentBackground(.hidden)
                         .padding(8)
-                        .background(.white)
+                        .background(BrandColors.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
@@ -1628,10 +1585,8 @@ struct SettingsView: View {
     private var account: some View {
         SectionPanel(title: "Account", subtitle: appState.authenticatedUser?.email ?? "Signed in") {
             Button(role: .destructive) {
-                Task {
-                    await appState.signOut()
-                    dismiss()
-                }
+                if hasUnsavedChanges { isShowingSignOutConfirmation = true }
+                else { Task { await signOut() } }
             } label: {
                 Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
                     .font(.callout.weight(.semibold))
@@ -1640,8 +1595,19 @@ struct SettingsView: View {
         }
     }
 
+    private func signOut() async {
+        await appState.signOut()
+        dismiss()
+    }
+
+    private var canUpdatePassword: Bool {
+        !isUpdatingPassword
+            && !newPassword.isEmpty
+            && !confirmNewPassword.isEmpty
+    }
+
     private func saveSettings() async {
-        guard let settings, let profile else {
+        guard let settings, let profile, measurementInputsAreValid else {
             return
         }
 
@@ -1652,11 +1618,53 @@ struct SettingsView: View {
             try await appState.saveSettings(settings)
             var profileToSave = profile
             profileToSave.targetBodyDirection = settings.goal
+            let height = NutritionNumber.parse(heightInput)
+            let weight = NutritionNumber.parse(weightInput)
+            // Preserve exact stored values when the displayed, rounded measurement was not edited.
+            if heightWasEdited { profileToSave.heightCm = height.map { settings.unitSystem == .imperial ? $0 * 2.54 : $0 } }
+            if weightWasEdited { profileToSave.currentWeightKg = weight.map { settings.unitSystem == .imperial ? $0 / 2.2046226218 : $0 } }
+            profileToSave.displayName = profileToSave.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            profileToSave.updatedAt = .now
             try await appState.saveProfilePreferences(profileToSave)
             self.profile = appState.profile
+            originalSettings = settings
+            originalProfile = self.profile
+            loadMeasurementInputs()
+            statusIsError = false
             statusMessage = "Settings saved"
         } catch {
+            statusIsError = true
             statusMessage = error.localizedDescription
+        }
+    }
+
+    private func updatePassword() async {
+        guard canUpdatePassword else {
+            return
+        }
+
+        guard newPassword.count >= 8 else {
+            passwordStatusMessage = "Password must be at least 8 characters."
+            return
+        }
+
+        guard newPassword == confirmNewPassword else {
+            passwordStatusMessage = "Password confirmation does not match."
+            return
+        }
+
+        isUpdatingPassword = true
+        passwordStatusMessage = nil
+        defer { isUpdatingPassword = false }
+
+        do {
+            let authService = try AuthService()
+            try await authService.updatePassword(newPassword)
+            newPassword = ""
+            confirmNewPassword = ""
+            passwordStatusMessage = "Password updated."
+        } catch {
+            passwordStatusMessage = error.localizedDescription
         }
     }
 
@@ -1678,23 +1686,58 @@ struct SettingsView: View {
     }
 
     private func settingsTextList(title: String, values: Binding<[String]>, placeholder: String) -> some View {
+        SettingsTextListEditor(title: title, values: values, placeholder: placeholder)
+    }
+}
+
+private struct SettingsTextListEditor: View {
+    var title: String
+    @Binding var values: [String]
+    var placeholder: String
+    var multiline = false
+    @State private var draft: String
+
+    init(title: String, values: Binding<[String]>, placeholder: String, multiline: Bool = false) {
+        self.title = title
+        _values = values
+        self.placeholder = placeholder
+        self.multiline = multiline
+        _draft = State(initialValue: values.wrappedValue.joined(separator: multiline ? "\n" : ", "))
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.callout.weight(.semibold))
-
-            TextField(placeholder, text: Binding(
-                get: { values.wrappedValue.joined(separator: ", ") },
-                set: { values.wrappedValue = Self.parseCommaSeparatedList($0) }
-            ))
-            .textInputAutocapitalization(.words)
-            .fieldStyle()
+            if multiline {
+                TextEditor(text: $draft)
+                    .frame(minHeight: 100)
+                    .scrollContentBackground(.hidden)
+                    .fieldStyle()
+                    .accessibilityLabel(title)
+            } else {
+                TextField(placeholder, text: $draft)
+                    .textInputAutocapitalization(.sentences)
+                    .fieldStyle()
+                    .accessibilityLabel(title)
+            }
+            Text(multiline ? placeholder : "Separate items with commas.")
+                .font(.footnote)
+                .foregroundStyle(BrandColors.charcoal.opacity(0.8))
+        }
+        .onChange(of: draft) { _, value in
+            values = parsed(value)
+        }
+        .onChange(of: values) { _, value in
+            if parsed(draft) != value {
+                draft = value.joined(separator: multiline ? "\n" : ", ")
+            }
         }
     }
 
-    private static func parseCommaSeparatedList(_ value: String) -> [String] {
-        value
-            .split(separator: ",")
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+    private func parsed(_ value: String) -> [String] {
+        value.components(separatedBy: multiline ? .newlines : CharacterSet(charactersIn: ","))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
     }
 }
@@ -1715,21 +1758,23 @@ private struct SettingsMultiChoice<Option: Identifiable & Hashable>: View {
                     Button {
                         toggle(option)
                     } label: {
-                        Text(option[keyPath: label])
+                        Label(option[keyPath: label], systemImage: values.contains(option) ? "checkmark.circle.fill" : "circle")
                             .font(.caption.weight(.semibold))
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
-                            .minimumScaleFactor(0.82)
-                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                             .padding(.horizontal, 8)
                     }
                     .foregroundStyle(values.contains(option) ? .white : BrandColors.evergreen)
-                    .background(values.contains(option) ? BrandColors.evergreen : BrandColors.sage.opacity(0.22))
+                    .background(values.contains(option) ? BrandColors.buttonFill : BrandColors.sage.opacity(0.22))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(values.contains(option) ? BrandColors.gold.opacity(0.65) : BrandColors.sage.opacity(0.75), lineWidth: 1)
                     )
+                    .accessibilityValue(values.contains(option) ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(values.contains(option) ? [.isSelected] : [])
                 }
             }
         }
@@ -1738,7 +1783,10 @@ private struct SettingsMultiChoice<Option: Identifiable & Hashable>: View {
     private func toggle(_ option: Option) {
         if values.contains(option) {
             values.remove(option)
+        } else if option[keyPath: label] == "None" {
+            values = [option]
         } else {
+            values = Set(values.filter { $0[keyPath: label] != "None" })
             values.insert(option)
         }
     }

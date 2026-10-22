@@ -22,17 +22,29 @@ final class MealRecordSyncService: MealRecordSyncing {
         let startOfDay = calendar.startOfDay(for: date)
         let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? date
 
+        return try await fetchMeals(for: userId, from: startOfDay, to: endOfDay)
+    }
+
+    func fetchMeals(for userId: UUID, from start: Date, to end: Date) async throws -> [MealRecord] {
+
         let rows: [MealRecordRow] = try await client
             .from("meal_records")
             .select()
             .eq("user_id", value: userId.uuidString)
-            .gte("captured_at", value: dateFormatter.string(from: startOfDay))
-            .lt("captured_at", value: dateFormatter.string(from: endOfDay))
+            .gte("captured_at", value: dateFormatter.string(from: start))
+            .lt("captured_at", value: dateFormatter.string(from: end))
             .order("captured_at", ascending: false)
             .execute()
             .value
 
         return rows.map(\.mealRecord)
+    }
+
+    func deleteMeal(id: UUID, for userId: UUID) async throws {
+        try await client.from("meal_records").delete()
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
     }
 
     func saveMeal(_ meal: MealRecord, for userId: UUID) async throws {
@@ -144,6 +156,10 @@ final class MealPhotoStorageService: MealPhotoStoring {
             .from(bucketName)
             .download(path: storagePath)
     }
+
+    func deleteMealPhoto(storagePath: String) async throws {
+        try await client.storage.from(bucketName).remove(paths: [storagePath])
+    }
 }
 
 private struct MealDetailTemplateRow: Codable {
@@ -203,6 +219,7 @@ private struct MealRecordRow: Codable {
     var assumptions: [String]
     var healthkitWriteStatus: String
     var healthkitSampleIds: [String]
+    var healthSyncVersion: Int?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -225,6 +242,7 @@ private struct MealRecordRow: Codable {
         case assumptions
         case healthkitWriteStatus = "healthkit_write_status"
         case healthkitSampleIds = "healthkit_sample_ids"
+        case healthSyncVersion = "health_sync_version"
     }
 
     init(meal: MealRecord, userId: UUID) {
@@ -250,6 +268,7 @@ private struct MealRecordRow: Codable {
         assumptions = finalValues.assumptions
         healthkitWriteStatus = meal.healthKitWriteStatus.databaseValue
         healthkitSampleIds = meal.healthKitSampleIds
+        healthSyncVersion = meal.healthSyncVersion
     }
 
     var mealRecord: MealRecord {
@@ -261,7 +280,8 @@ private struct MealRecordRow: Codable {
             rawEstimate: rawEstimate,
             finalUserEditedValues: finalUserEditedValues,
             healthKitWriteStatus: HealthKitWriteStatus(databaseValue: healthkitWriteStatus) ?? .notRequested,
-            healthKitSampleIds: healthkitSampleIds
+            healthKitSampleIds: healthkitSampleIds,
+            healthSyncVersion: healthSyncVersion
         )
     }
 }
